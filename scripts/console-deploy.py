@@ -69,7 +69,7 @@ def deploy(root, bundle, registry):
                             "-f", str(directory / "compose.json"), *args], env=environment, check=True)
 
         def start(directory):
-            run(directory, "up", "-d", "--no-build", "--wait", "--wait-timeout", "120")
+            run(directory, "up", "-d", "--no-build")
             run(directory, "exec", "-T", "api", "node", "-e",
                 "(async()=>{const deadline=Date.now()+120000;for(;;){try{"
                 "for(const url of ['http://127.0.0.1:3016/health/ready','http://web:5176/api/health']){"

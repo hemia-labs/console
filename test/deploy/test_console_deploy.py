@@ -48,7 +48,8 @@ class DeployTest(unittest.TestCase):
         commands = [call.args[0] for call in run.call_args_list]
         self.assertEqual(len(commands), 4)
         self.assertIn('pull', commands[1])
-        self.assertIn('--wait', commands[2])
+        self.assertIn('--no-build', commands[2])
+        self.assertNotIn('--wait', commands[2])
         self.assertNotIn('build', commands[2])
 
     @patch.object(deploy.subprocess, 'run')
