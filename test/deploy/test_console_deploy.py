@@ -46,9 +46,10 @@ class DeployTest(unittest.TestCase):
         self.assertEqual(active['services']['api']['env_file'][0]['path'], str(self.secret.resolve()))
         self.assertEqual(active['services']['web']['environment'], {'BILLING_WEB_URL': 'https://billing.example'})
         commands = [call.args[0] for call in run.call_args_list]
-        self.assertEqual(len(commands), 3)
+        self.assertEqual(len(commands), 4)
         self.assertIn('pull', commands[1])
-        self.assertIn('--wait', commands[2])
+        self.assertIn('--no-build', commands[2])
+        self.assertNotIn('--wait', commands[2])
         self.assertNotIn('build', commands[2])
 
     @patch.object(deploy.subprocess, 'run')
@@ -57,11 +58,27 @@ class DeployTest(unittest.TestCase):
         previous.mkdir(parents=True)
         (previous / 'compose.json').write_text(json.dumps(self.compose))
         (self.root / 'current').symlink_to(previous)
-        run.side_effect = [None, None, subprocess.CalledProcessError(1, 'docker'), None]
+        run.side_effect = [None, None, subprocess.CalledProcessError(1, 'docker'), None, None]
         with self.assertRaises(subprocess.CalledProcessError):
             deploy.deploy(self.root, self.bundle, 'registry.example')
         self.assertEqual((self.root / 'current').resolve(), previous.resolve())
         self.assertIn(str(previous.resolve() / 'compose.json'), run.call_args.args[0])
+
+    @patch.object(deploy.subprocess, 'run')
+    def test_failed_startup_probe_restores_previous_compose(self, run):
+        previous = self.root / 'releases/previous'
+        previous.mkdir(parents=True)
+        (previous / 'compose.json').write_text(json.dumps(self.compose))
+        (self.root / 'current').symlink_to(previous)
+        run.side_effect = [None, None, None, subprocess.CalledProcessError(1, 'probe'), None, None]
+        with self.assertRaises(subprocess.CalledProcessError):
+            deploy.deploy(self.root, self.bundle, 'registry.example')
+        self.assertEqual((self.root / 'current').resolve(), previous.resolve())
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertIn('exec', commands[3])
+        self.assertIn('http://127.0.0.1:3016/health/ready', commands[3][-1])
+        self.assertIn('http://web:5176/api/health', commands[3][-1])
+        self.assertIn(str(previous.resolve() / 'compose.json'), commands[-1])
 
     @patch.object(deploy.subprocess, 'run')
     def test_rejects_public_secrets_and_wrong_origin_before_docker(self, run):

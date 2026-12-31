@@ -30,6 +30,26 @@ export class UsersService {
     });
   }
 
+  findDetails(id: string, auth: HemiaIdAdminAuth): Promise<unknown> {
+    return this.hemiaIdAdminClient.requestService({
+      method: 'GET',
+      path: `/users/${id}/details`,
+      auth,
+    });
+  }
+
+  findSession(
+    id: string,
+    sessionId: string,
+    auth: HemiaIdAdminAuth,
+  ): Promise<unknown> {
+    return this.hemiaIdAdminClient.requestService({
+      method: 'GET',
+      path: `/users/${id}/sessions/${sessionId}`,
+      auth,
+    });
+  }
+
   create(dto: CreateUserDto, auth: HemiaIdAdminAuth): Promise<unknown> {
     return this.hemiaIdAdminClient.requestService({
       method: 'POST',

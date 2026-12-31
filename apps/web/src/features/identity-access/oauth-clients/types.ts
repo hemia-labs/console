@@ -35,7 +35,8 @@ export type OAuthClientListQuery = {
   status?: OAuthClientStatus | "";
 };
 
-export type OAuthClientListField = "redirectUris" | "scopes" | "grantTypes" | "responseTypes";
+export type OAuthClientListField =
+  "redirectUris" | "scopes" | "grantTypes" | "responseTypes";
 
 export type CreateOAuthClientPayload = {
   name?: string;
@@ -55,7 +56,7 @@ export type CreateOAuthClientPayload = {
 export type UpdateOAuthClientPayload = Partial<CreateOAuthClientPayload>;
 
 export type OAuthClientSecretResult = IdentityOAuthClient & {
-  clientSecret?: string;
+  clientSecret?: string | null;
 };
 
 export type OneTimeOAuthSecret = {
@@ -67,8 +68,19 @@ export type OneTimeOAuthSecret = {
   type?: OAuthClientType;
 };
 
-export function compactPayload<T extends Record<string, unknown>>(payload: T): Partial<T> {
+export function compactPayload<T extends Record<string, unknown>>(
+  payload: T,
+): Partial<T> {
   return Object.fromEntries(
-    Object.entries(payload).filter(([, value]) => value !== "" && value !== undefined)
+    Object.entries(payload).filter(
+      ([, value]) => value !== "" && value !== undefined,
+    ),
   ) as Partial<T>;
 }
+
+export type OAuthConnectionSettings = {
+  issuer: string;
+  authorizationUrl: string;
+  tokenUrl: string;
+  jwksUrl: string;
+};

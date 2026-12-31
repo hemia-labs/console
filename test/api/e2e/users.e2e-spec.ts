@@ -37,7 +37,7 @@ describe('UsersController (e2e)', () => {
     app.useGlobalPipes(
       new ValidationPipe({ whitelist: true, transform: true }),
     );
-    await app.init();
+    await app.listen(0, '127.0.0.1');
   });
 
   afterEach(async () => {
@@ -74,6 +74,53 @@ describe('UsersController (e2e)', () => {
     expect(hemiaIdAdminClient.requestService).toHaveBeenCalledWith({
       method: 'GET',
       path: `/users/${userId}`,
+      auth,
+    });
+  });
+
+  it('GET /identity-access/users/:id/details proxies to Hemia ID', async () => {
+    const details = {
+      externalAccounts: [{ provider: 'google' }],
+      sessions: [{ id: 'session-id' }],
+      consents: [{ clientId: 'console' }],
+      events: [{ type: 'auth.login_succeeded' }],
+    };
+    hemiaIdAdminClient.requestService.mockResolvedValueOnce(details);
+
+    await request(app.getHttpServer())
+      .get(`/identity-access/users/${userId}/details`)
+      .set('Authorization', auth.authorization)
+      .set('Cookie', auth.cookie)
+      .expect(200)
+      .expect(details);
+
+    expect(hemiaIdAdminClient.requestService).toHaveBeenCalledWith({
+      method: 'GET',
+      path: `/users/${userId}/details`,
+      auth,
+    });
+  });
+
+  it('GET /identity-access/users/:id/sessions/:sessionId proxies to Hemia ID', async () => {
+    const sessionId = '7f5a2f1e-73d7-4d9f-8f3a-1e6e6a1b2c3d';
+    const detail = {
+      session: { id: sessionId, isActive: true },
+      oauthTokens: [{ clientId: 'console' }],
+      authorizationCodes: [],
+      refreshTokens: [],
+    };
+    hemiaIdAdminClient.requestService.mockResolvedValueOnce(detail);
+
+    await request(app.getHttpServer())
+      .get(`/identity-access/users/${userId}/sessions/${sessionId}`)
+      .set('Authorization', auth.authorization)
+      .set('Cookie', auth.cookie)
+      .expect(200)
+      .expect(detail);
+
+    expect(hemiaIdAdminClient.requestService).toHaveBeenCalledWith({
+      method: 'GET',
+      path: `/users/${userId}/sessions/${sessionId}`,
       auth,
     });
   });
@@ -118,7 +165,7 @@ describe('UsersController (e2e)', () => {
   it('PATCH /identity-access/users/:id proxies body', async () => {
     const body = {
       name: 'Ana Updated',
-      status: 'suspended',
+      status: 'inactive',
     };
 
     await request(app.getHttpServer())

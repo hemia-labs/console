@@ -1,5 +1,6 @@
 import { consoleApi } from "@/lib/console-api";
 import type { ConsoleApiRequestOptions } from "@/lib/console-api.types";
+import type { InvitationDetail } from "./invitation-types";
 import type {
   AccessOrganization,
   AccessProduct,
@@ -11,6 +12,17 @@ import type {
 } from "./types";
 
 const ORGANIZATIONS_PATH = "/access/organizations";
+const INVITATIONS_PATH = "/access/invitations";
+
+export function getInvitation(
+  invitationId: string,
+  options: ConsoleApiRequestOptions = {}
+) {
+  return consoleApi.get<InvitationDetail>(
+    `${INVITATIONS_PATH}/${invitationId}`,
+    options
+  );
+}
 
 function compactPayload<T extends Record<string, unknown>>(payload: T) {
   return Object.fromEntries(

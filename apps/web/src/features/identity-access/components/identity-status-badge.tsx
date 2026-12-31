@@ -5,7 +5,9 @@ const statusMeta: Record<UserStatus | TenantStatus, { label: string; tone: Statu
   active: { label: "Activo", tone: "success" },
   cancelled: { label: "Cancelado", tone: "danger" },
   deleted: { label: "Eliminado", tone: "danger" },
+  inactive: { label: "Suspendido", tone: "muted" },
   locked: { label: "Bloqueado", tone: "warning" },
+  pending: { label: "Pendiente", tone: "info" },
   suspended: { label: "Suspendido", tone: "muted" },
   trial: { label: "Trial", tone: "info" },
 };

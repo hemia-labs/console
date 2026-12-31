@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { HemiaIdAdminClient } from '../../../integrations/hemia-id/hemia-id-admin.client';
 import {
   HemiaIdAdminAuth,
@@ -13,7 +14,19 @@ export type OAuthClientListPath =
 
 @Injectable()
 export class OAuthClientsService {
-  constructor(private readonly hemiaIdAdminClient: HemiaIdAdminClient) {}
+  constructor(
+    private readonly hemiaIdAdminClient: HemiaIdAdminClient,
+    private readonly config: ConfigService,
+  ) {}
+
+  connectionSettings() {
+    return {
+      issuer: this.config.getOrThrow<string>('sso.issuer'),
+      authorizationUrl: this.config.getOrThrow<string>('sso.authorizationUrl'),
+      tokenUrl: this.config.getOrThrow<string>('sso.tokenUrl'),
+      jwksUrl: this.config.getOrThrow<string>('sso.jwksUrl'),
+    };
+  }
 
   findAll(auth: HemiaIdAdminAuth): Promise<unknown> {
     return this.hemiaIdAdminClient.requestService({
@@ -45,6 +58,10 @@ export class OAuthClientsService {
     dto: UpdateOAuthClientDto,
     auth: HemiaIdAdminAuth,
   ): Promise<unknown> {
+    if (dto.type !== undefined)
+      throw new BadRequestException(
+        'El tipo no se cambia al editar. Crea otro cliente para usar un tipo diferente.',
+      );
     return this.hemiaIdAdminClient.requestService({
       method: 'PATCH',
       path: `/oauth-clients/${id}`,
@@ -53,7 +70,15 @@ export class OAuthClientsService {
     });
   }
 
-  rotateSecret(id: string, auth: HemiaIdAdminAuth): Promise<unknown> {
+  async rotateSecret(id: string, auth: HemiaIdAdminAuth): Promise<unknown> {
+    const client = (await this.findOne(id, auth)) as {
+      type: string;
+      status: string;
+    };
+    if (client.type !== 'confidential' || client.status === 'deleted')
+      throw new BadRequestException(
+        'Solo los clientes confidenciales vigentes utilizan un secreto.',
+      );
     return this.hemiaIdAdminClient.requestService({
       method: 'POST',
       path: `/oauth-clients/${id}/rotate-secret`,

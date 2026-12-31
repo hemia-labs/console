@@ -44,7 +44,13 @@ export function OAuthClientEditClient({
     setPending(true);
 
     try {
-      await updateOAuthClient(client.id, payload);
+      if (payload.type !== undefined && payload.type !== client.type)
+        throw new Error(
+          "El tipo no se cambia al editar. Crea otro cliente para usar un tipo diferente.",
+        );
+      const changes = { ...payload };
+      delete changes.type;
+      await updateOAuthClient(client.id, changes);
       router.push(cancelHref);
       router.refresh();
     } catch (error) {

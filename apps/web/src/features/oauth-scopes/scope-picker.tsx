@@ -9,6 +9,7 @@ export function ScopePicker({
   onChange,
   disabled = false,
   requireResource = false,
+  descriptiveProtocolLabels = false,
 }: {
   id: string;
   scopes: ApiScope[];
@@ -16,6 +17,7 @@ export function ScopePicker({
   onChange: (refs: ScopeReference[]) => void;
   disabled?: boolean;
   requireResource?: boolean;
+  descriptiveProtocolLabels?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const entries = scopes.filter((s) =>
@@ -79,15 +81,18 @@ export function ScopePicker({
               />
               <span className="min-w-0 text-sm">
                 <span className="block break-words font-medium">
-                  {scope.kind === "protocol" ? scope.code : scope.name}
+                  {scope.kind === "protocol" && !descriptiveProtocolLabels
+                    ? scope.code
+                    : scope.name || scope.code}
                   {!scope.enabled
                     ? " · Deshabilitado"
                     : requireResource && !scope.resource
                       ? " · Configura la URL de la API"
                       : ""}
                 </span>
-                {scope.kind === "api" &&
-                  (scope.name !== scope.code || scope.audience) && (
+                {(scope.kind === "api" || descriptiveProtocolLabels) &&
+                  (scope.name !== scope.code ||
+                    (scope.kind === "api" && scope.audience)) && (
                     <span className="block break-all font-mono text-xs text-muted-foreground">
                       {scope.name !== scope.code && scope.code}
                       {scope.kind === "api" && scope.audience && (
@@ -98,11 +103,12 @@ export function ScopePicker({
                       )}
                     </span>
                   )}
-                {scope.kind === "api" && scope.description && (
-                  <span className="block text-xs text-muted-foreground">
-                    {scope.description}
-                  </span>
-                )}
+                {(scope.kind === "api" || descriptiveProtocolLabels) &&
+                  scope.description && (
+                    <span className="block text-xs text-muted-foreground">
+                      {scope.description}
+                    </span>
+                  )}
               </span>
             </label>
           );

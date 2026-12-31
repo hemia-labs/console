@@ -68,15 +68,26 @@ def deploy(root, bundle, registry):
             subprocess.run(["docker", "compose", "--env-file", "/dev/null", "-p", "hemia-console",
                             "-f", str(directory / "compose.json"), *args], env=environment, check=True)
 
+        def start(directory):
+            run(directory, "up", "-d", "--no-build")
+            run(directory, "exec", "-T", "api", "node", "-e",
+                "(async()=>{const deadline=Date.now()+120000;for(;;){try{"
+                "for(const url of ['http://127.0.0.1:3016/health/ready','http://web:5176/api/health']){"
+                "const r=await fetch(url,{signal:AbortSignal.timeout(4000)});"
+                "if(!r.ok)throw Error('Console probe failed: '+r.status)}return"
+                "}catch(e){if(Date.now()>=deadline)throw e;"
+                "await new Promise(resolve=>setTimeout(resolve,1000))}}})()"
+                ".catch(e=>{console.error(e.message);process.exit(1)})")
+
         # Complete pulls and validation before replacing running containers.
         run(release, "config", "--quiet")
         run(release, "pull")
         try:
-            run(release, "up", "-d", "--no-build", "--wait", "--wait-timeout", "120")
+            start(release)
         except subprocess.CalledProcessError:
             if previous:
                 print("Deployment failed; restoring previous images", flush=True)
-                run(previous, "up", "-d", "--no-build", "--wait", "--wait-timeout", "120")
+                start(previous)
             raise
         next_link = root / ".current-next"
         next_link.unlink(missing_ok=True)

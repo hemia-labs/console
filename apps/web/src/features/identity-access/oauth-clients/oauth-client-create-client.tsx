@@ -1,17 +1,16 @@
 "use client";
 
-import { useCallback, useState } from "react";
-
+import { useCallback, useRef, useState } from "react";
 import { ConsoleDataLoader } from "@/features/auth/console-data-loader";
 import { getOAuthScopes, getOAuthApis } from "@/features/oauth-scopes/api";
 import { apiErrorMessage } from "@/features/identity-access/components/identity-api-error";
+import { ConsoleApiError } from "@/lib/console-api";
 import { createOAuthClient } from "./api";
-import { OAuthClientForm } from "./oauth-client-form";
-import { OneTimeSecretPanel } from "./one-time-secret-panel";
+import { OAuthClientCreateForm } from "./oauth-client-create-form";
+import { OAuthClientCreated } from "./oauth-client-created";
 import type {
   CreateOAuthClientPayload,
-  OneTimeOAuthSecret,
-  UpdateOAuthClientPayload,
+  OAuthClientSecretResult,
 } from "./types";
 
 export function OAuthClientCreateClient({
@@ -19,7 +18,7 @@ export function OAuthClientCreateClient({
 }: {
   cancelHref: string;
 }) {
-  const loadScopes = useCallback(async (signal: AbortSignal) => {
+  const loadCatalog = useCallback(async (signal: AbortSignal) => {
     const [scopeCatalog, apiCatalog] = await Promise.all([
       getOAuthScopes(signal),
       getOAuthApis(signal),
@@ -27,60 +26,56 @@ export function OAuthClientCreateClient({
     return { scopeCatalog, apiCatalog };
   }, []);
   const [error, setError] = useState<string | null>(null);
+  const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
-  const [secret, setSecret] = useState<OneTimeOAuthSecret | null>(null);
+  const [created, setCreated] = useState<OAuthClientSecretResult | null>(null);
+  const submitting = useRef(false);
 
-  async function handleSubmit(
-    payload: CreateOAuthClientPayload | UpdateOAuthClientPayload,
-  ) {
+  async function handleSubmit(payload: CreateOAuthClientPayload) {
+    if (submitting.current) return;
+    submitting.current = true;
     setError(null);
+    setErrorStatus(null);
     setPending(true);
-    setSecret(null);
-
     try {
-      const response = await createOAuthClient(
-        payload as CreateOAuthClientPayload,
-      );
-      if (response.clientSecret) {
-        setSecret({
-          audience: response.audience ?? payload.audience,
-          clientId: response.clientId ?? payload.clientId,
-          clientSecret: response.clientSecret,
-          status: response.status ?? payload.status,
-          title: "Cliente OAuth creado",
-          type: response.type ?? payload.type,
-        });
-      }
+      const response = await createOAuthClient(payload);
+      setCreated(response);
     } catch (error) {
-      setError(apiErrorMessage(error));
+      const status = error instanceof ConsoleApiError ? error.status : null;
+      setErrorStatus(status);
+      setError(
+        status === 401
+          ? "Tu sesión expiró. Vuelve a iniciar sesión para crear el cliente."
+          : status === 403
+            ? "Tu cuenta no tiene permiso para crear clientes OAuth. Solicita acceso a un administrador."
+            : status === 429
+              ? "Se realizaron demasiados intentos. Espera un momento y vuelve a intentar."
+              : apiErrorMessage(error),
+      );
     } finally {
       setPending(false);
+      submitting.current = false;
     }
   }
 
+  if (created)
+    return <OAuthClientCreated client={created} returnHref={cancelHref} />;
   return (
-    <div className="space-y-5">
-      {secret ? (
-        <OneTimeSecretPanel returnHref={cancelHref} secret={secret} />
-      ) : null}
-      {secret ? null : (
-        <ConsoleDataLoader
-          load={loadScopes}
-          title="No se pudo cargar el catálogo de permisos"
-        >
-          {({ scopeCatalog, apiCatalog }) => (
-            <OAuthClientForm
-              scopeCatalog={scopeCatalog}
-              apiCatalog={apiCatalog}
-              cancelHref={cancelHref}
-              error={error}
-              mode="create"
-              onSubmit={handleSubmit}
-              pending={pending}
-            />
-          )}
-        </ConsoleDataLoader>
+    <ConsoleDataLoader
+      load={loadCatalog}
+      title="No se pudo cargar el catálogo de APIs y permisos"
+    >
+      {({ scopeCatalog, apiCatalog }) => (
+        <OAuthClientCreateForm
+          scopeCatalog={scopeCatalog}
+          apiCatalog={apiCatalog}
+          cancelHref={cancelHref}
+          error={error}
+          errorStatus={errorStatus}
+          onSubmit={handleSubmit}
+          pending={pending}
+        />
       )}
-    </div>
+    </ConsoleDataLoader>
   );
 }

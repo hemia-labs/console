@@ -1,4 +1,4 @@
-import { Spinner } from "@/components/zuno/spinner";
+import Image from "next/image";
 
 import { cn } from "@/lib/utils";
 
@@ -11,17 +11,29 @@ export function LoadingState({
 }) {
   return (
     <div
-      aria-live="polite"
       className={cn(
-        "grid min-h-48 place-items-center rounded-lg border border-border bg-card p-6 text-center shadow-sm",
+        "flex min-h-64 flex-1 flex-col items-center justify-center p-6 text-center",
         className
       )}
       role="status"
     >
-      <div className="flex flex-col items-center gap-3">
-        <Spinner className="size-6 text-primary" label={label} />
-        <p className="text-sm font-medium text-muted-foreground">{label}</p>
-      </div>
+      <Image
+        src="/hemia-loader.svg"
+        width={256}
+        height={180}
+        alt=""
+        unoptimized
+        className="h-[180px] w-64 max-w-none dark:hidden"
+      />
+      <Image
+        src="/hemia-loader-dark.svg"
+        width={256}
+        height={180}
+        alt=""
+        unoptimized
+        className="hidden h-[180px] w-64 max-w-none dark:block"
+      />
+      <p className="text-sm font-medium text-foreground">{label}</p>
     </div>
   );
 }

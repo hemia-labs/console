@@ -41,6 +41,31 @@ describe("OAuth client breadcrumbs", () => {
   });
 });
 
+describe("User breadcrumbs", () => {
+  const path = "/es/identity/users/a16d988b-1dfe-4ee1-a5f9-c462af8d50ee";
+
+  test("uses a readable loading label instead of formatting the UUID", () => {
+    expect(breadcrumbsFor(path, "es").map((item) => item.label)).toEqual([
+      "Hemia",
+      "Identity",
+      "Usuarios",
+      "Detalle",
+    ]);
+  });
+
+  test("shows the loaded user name and keeps the parent list linked", () => {
+    const items = breadcrumbsFor(path, "es", "Cristian Mendez");
+    expect(items.at(-1)).toEqual({ label: "Cristian Mendez" });
+    expect(items.at(-2)?.href).toBe("/es/identity/users");
+  });
+
+  test("shows a readable label for the create page", () => {
+    expect(
+      breadcrumbsFor("/es/identity/users/new", "es").map((item) => item.label),
+    ).toEqual(["Hemia", "Identity", "Usuarios", "Crear"]);
+  });
+});
+
 describe("Capability catalog breadcrumbs", () => {
   test("new page links back to the catalog", () => {
     const items = breadcrumbsFor("/es/catalogs/system-capabilities/new", "es");

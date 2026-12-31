@@ -8,7 +8,7 @@ describe("Invitation screens", () => {
   test("shows a global list and links to a separate creation screen", () => {
     const html = renderToStaticMarkup(<InvitationsClient />);
     expect(html).toContain('href="/es/access/invitations/new"');
-    expect(html).toContain("Organizaciones disponibles");
+    expect(html).toContain("Todas las invitaciones");
     expect(html).toContain("Cargando invitaciones");
     expect(html).not.toContain('type="email"');
     expect(html).not.toContain("Selecciona una organización");

@@ -35,7 +35,7 @@ describe('OAuthClientsController (e2e)', () => {
     app.useGlobalPipes(
       new ValidationPipe({ whitelist: true, transform: true }),
     );
-    await app.init();
+    await app.listen(0, '127.0.0.1');
   });
 
   afterEach(async () => {
@@ -189,10 +189,16 @@ describe('OAuthClientsController (e2e)', () => {
   });
 
   it('POST /identity-access/oauth-clients/:id/rotate-secret proxies without body and returns one-time secret', async () => {
-    hemiaIdAdminClient.requestService.mockResolvedValueOnce({
-      id: oauthClientId,
-      clientSecret: 'rotated-secret',
-    });
+    hemiaIdAdminClient.requestService
+      .mockResolvedValueOnce({
+        id: oauthClientId,
+        type: 'confidential',
+        status: 'active',
+      })
+      .mockResolvedValueOnce({
+        id: oauthClientId,
+        clientSecret: 'rotated-secret',
+      });
 
     await request(app.getHttpServer())
       .post(`/identity-access/oauth-clients/${oauthClientId}/rotate-secret`)
@@ -293,5 +299,36 @@ describe('OAuthClientsController (e2e)', () => {
       .get('/identity-access/oauth-clients')
       .set('Authorization', auth.authorization)
       .expect(statusCode);
+  });
+  it('rejects changes to a client type at the Console boundary', async () => {
+    await request(app.getHttpServer())
+      .patch(`/identity-access/oauth-clients/${oauthClientId}`)
+      .send({ type: 'confidential' })
+      .expect(400);
+    expect(hemiaIdAdminClient.requestService).not.toHaveBeenCalled();
+  });
+  it('rejects secret rotation for a public client without mutating Identity', async () => {
+    hemiaIdAdminClient.requestService.mockResolvedValueOnce({
+      type: 'public',
+      status: 'active',
+    });
+    await request(app.getHttpServer())
+      .post(`/identity-access/oauth-clients/${oauthClientId}/rotate-secret`)
+      .expect(400);
+    expect(hemiaIdAdminClient.requestService).toHaveBeenCalledTimes(1);
+  });
+  it('exposes connection settings through the guarded OAuth controller', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/identity-access/oauth-clients/connection-settings')
+      .expect(200);
+    const settings = response.body as Record<string, unknown>;
+    expect(Object.keys(settings).sort()).toEqual([
+      'authorizationUrl',
+      'issuer',
+      'jwksUrl',
+      'tokenUrl',
+    ]);
+    expect(settings.tokenUrl).toContain('/oauth/token');
+    expect(hemiaIdAdminClient.requestService).not.toHaveBeenCalled();
   });
 });

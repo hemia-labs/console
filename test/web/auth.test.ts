@@ -111,6 +111,9 @@ describe("Console session boundary", () => {
     );
     expect(rendered).toBe(false);
     expect(html).toContain("Validando sesión");
+    expect(html).toContain('/hemia-loader.svg');
+    expect(html).toContain('/hemia-loader-dark.svg');
+    expect(html.match(/role="status"/g)).toHaveLength(1);
   });
 
   test("fetches session with credentials and discards non-public fields", async () => {
