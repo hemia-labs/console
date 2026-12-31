@@ -18,6 +18,7 @@ cat > "$smoke_dir/redis.json" <<'JSON'
 JSON
 docker compose -p "$smoke_project" -f docker-compose.yml -f "$smoke_dir/redis.json" build
 docker compose -p "$smoke_project" -f docker-compose.yml -f "$smoke_dir/redis.json" up -d --wait --wait-timeout 120
+docker compose -p "$smoke_project" -f docker-compose.yml -f "$smoke_dir/redis.json" exec -T api node -e "(async()=>{const deadline=Date.now()+120000;for(;;){try{const r=await fetch('http://127.0.0.1:3016/health/ready',{signal:AbortSignal.timeout(3000)});if(r.ok)return}catch{}if(Date.now()>=deadline)throw Error('Console did not become ready');await new Promise(r=>setTimeout(r,1000))}})().catch(e=>{console.error(e.message);process.exit(1)})"
 # Readiness must detect a session store outage, then recover without a restart.
 docker compose -p "$smoke_project" -f docker-compose.yml -f "$smoke_dir/redis.json" stop redis
 docker compose -p "$smoke_project" -f docker-compose.yml -f "$smoke_dir/redis.json" exec -T api node -e "fetch('http://127.0.0.1:3016/health/ready').then(r=>process.exit(r.status===503?0:1)).catch(()=>process.exit(1))"
