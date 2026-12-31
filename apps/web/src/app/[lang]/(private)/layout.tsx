@@ -30,7 +30,7 @@ export default async function PrivateLayout({
           <SidebarInset className="min-w-0">
             <AppTopbar locale={lang} />
             <div className="flex min-w-0 flex-1 flex-col gap-4 p-4">
-              <main className="min-h-full min-w-0 flex-1 rounded-xl bg-muted/50 p-4 md:p-6">{children}</main>
+              <main className="flex min-h-0 min-w-0 flex-1 flex-col rounded-xl bg-muted/50 p-4 md:p-6">{children}</main>
             </div>
           </SidebarInset>
         </SidebarProvider>

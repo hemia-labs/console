@@ -25,6 +25,11 @@ import { OAuthClientsService } from './oauth-clients.service';
 export class OAuthClientsController {
   constructor(private readonly oauthClientsService: OAuthClientsService) {}
 
+  @Get('connection-settings')
+  connectionSettings() {
+    return this.oauthClientsService.connectionSettings();
+  }
+
   @Get()
   async findAll(
     @CurrentUser() currentUser: CurrentUserPayload,

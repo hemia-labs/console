@@ -2,7 +2,9 @@ import { consoleApi } from "@/lib/console-api";
 import type { ConsoleApiRequestOptions } from "@/lib/console-api.types";
 import type {
   CreateUserPayload,
+  IdentitySessionDetails,
   IdentityUser,
+  IdentityUserDetails,
   UpdateUserPayload,
   UserListQuery,
   UserStatus,
@@ -48,8 +50,32 @@ export async function listUsers(
   return readUsersFromPayload(payload);
 }
 
-export function getUser(id: string) {
-  return consoleApi.get<IdentityUser>(`${USERS_PATH}/${id}`);
+export function getUser(
+  id: string,
+  options: Omit<ConsoleApiRequestOptions, "query"> = {}
+) {
+  return consoleApi.get<IdentityUser>(`${USERS_PATH}/${id}`, options);
+}
+
+export function getUserDetails(
+  id: string,
+  options: Omit<ConsoleApiRequestOptions, "query"> = {}
+) {
+  return consoleApi.get<IdentityUserDetails>(
+    `${USERS_PATH}/${id}/details`,
+    options
+  );
+}
+
+export function getSessionDetails(
+  userId: string,
+  sessionId: string,
+  options: Omit<ConsoleApiRequestOptions, "query"> = {}
+) {
+  return consoleApi.get<IdentitySessionDetails>(
+    `${USERS_PATH}/${userId}/sessions/${sessionId}`,
+    options
+  );
 }
 
 export function createUser(payload: CreateUserPayload) {

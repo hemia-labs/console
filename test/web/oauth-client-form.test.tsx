@@ -34,10 +34,18 @@ function render(value = client, pending = false) {
 
 describe("OAuth client editing", () => {
   test("descriptive metadata is editable and preserves an intentional clear", () => {
-    const state = initialState({ ...client, name: "Integraciones de Medsync", description: "Consulta planes" });
+    const state = initialState({
+      ...client,
+      name: "Integraciones de Medsync",
+      description: "Consulta planes",
+    });
     expect(state.name).toBe("Integraciones de Medsync");
-    expect(render({ ...client, name: state.name, description: state.description })).toContain("¿Para qué se utiliza este cliente OAuth?");
-    expect(buildPayload({ ...state, name: "  Medsync  ", description: " " })).toMatchObject({ name: "Medsync", description: "" });
+    expect(
+      render({ ...client, name: state.name, description: state.description }),
+    ).toContain("¿Para qué se utiliza este cliente OAuth?");
+    expect(
+      buildPayload({ ...state, name: "  Medsync  ", description: " " }),
+    ).toMatchObject({ name: "Medsync", description: "" });
   });
   test("does not preselect new permissions or flows for existing empty lists", () => {
     const html = render();
@@ -108,14 +116,17 @@ describe("OAuth client editing", () => {
     expect(html.match(/openid/g)).toHaveLength(1);
     expect(html).toContain("Leer consola");
     expect(html).not.toContain("Leer billing");
-    expect(html).toContain("API principal");
+    expect(html).toContain("Servicio principal");
     expect(html).toContain('id="primary-api-url"');
     expect(html).toContain('value="https://console"');
     const protocolSection = html.slice(
       html.indexOf('for="protocol-scopes"'),
-      html.indexOf('for="scopes"'),
+      html.indexOf("<details"),
     );
-    const apiSection = html.slice(html.indexOf('for="scopes"'));
+    const apiSection = html.slice(
+      html.indexOf('for="scopes"'),
+      html.indexOf('id="client-user-data-heading"'),
+    );
     expect(protocolSection).toContain("openid");
     expect(protocolSection).not.toContain("Leer consola");
     expect(apiSection).toContain("Leer consola");
@@ -257,7 +268,7 @@ describe("OAuth destination model", () => {
     expect(html).toContain("http://localhost:4000");
     expect(html).toContain("http://localhost:3019");
     expect(html).toContain("legal.consumer_context.read");
-    expect(html).toContain("Agregar destino");
+    expect(html).toContain("Agregar servicio");
     expect(html).toContain('id="destination-scopes-0"');
     expect(html).toContain('id="destination-scopes-1"');
     expect(html).toContain("identity.tokens.introspect");

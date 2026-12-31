@@ -301,7 +301,8 @@ export function breadcrumbsFor(
       if (last)
         items.push({
           label:
-            match.item.href === "/identity/oauth-clients"
+            match.item.href === "/identity/oauth-clients" ||
+            match.item.href === "/identity/users"
               ? currentLabel || "Detalle"
               : titleFromSegment(last),
         });

@@ -1,4 +1,4 @@
-export const userStatuses = ["active", "suspended", "locked", "deleted"] as const;
+export const userStatuses = ["active", "inactive", "pending", "locked", "deleted"] as const;
 export const tenantStatuses = ["trial", "active", "suspended", "cancelled", "deleted"] as const;
 export const ssoClientStatuses = ["active", "suspended", "deleted"] as const;
 
@@ -25,6 +25,89 @@ export type IdentityUser = {
   [key: string]: unknown;
 };
 
+export type IdentityExternalAccount = {
+  createdAt: string;
+  email: string;
+  emailVerified: boolean;
+  id: string;
+  provider: string;
+  providerAccountId: string;
+};
+
+export type IdentitySession = {
+  createdAt: string;
+  deviceName: null | string;
+  expiresAt: string;
+  id: string;
+  ipAddress: null | string;
+  isActive: boolean;
+  revokedAt: null | string;
+  userAgent: null | string;
+};
+
+export type IdentitySessionOAuthToken = {
+  audience: null | string;
+  clientId: string;
+  clientName: null | string;
+  createdAt: string;
+  expiresAt: string;
+  id: string;
+  revokedAt: null | string;
+  scopes: string[];
+};
+
+export type IdentitySessionAuthorizationCode = {
+  audience: null | string;
+  clientId: string;
+  clientName: null | string;
+  createdAt: string;
+  expiresAt: string;
+  id: string;
+  redirectUri: string;
+  scopes: string[];
+  usedAt: null | string;
+};
+
+export type IdentitySessionRefreshToken = {
+  createdAt: string;
+  expiresAt: string;
+  id: string;
+  isRevoked: boolean;
+  isUsed: boolean;
+  revokedAt: null | string;
+  usedAt: null | string;
+};
+
+export type IdentitySessionDetails = {
+  authorizationCodes: IdentitySessionAuthorizationCode[];
+  oauthTokens: IdentitySessionOAuthToken[];
+  refreshTokens: IdentitySessionRefreshToken[];
+  session: IdentitySession & { updatedAt: string };
+};
+
+export type IdentityOAuthConsent = {
+  clientId: string;
+  clientName: null | string;
+  grantedAt: string;
+  id: string;
+  revokedAt: null | string;
+  scopes: string[];
+};
+
+export type IdentityEvent = {
+  createdAt: string;
+  id: string;
+  payload: Record<string, unknown> | null;
+  type: string;
+};
+
+export type IdentityUserDetails = {
+  consents: IdentityOAuthConsent[];
+  events: IdentityEvent[];
+  externalAccounts: IdentityExternalAccount[];
+  sessions: IdentitySession[];
+};
+
 export type UserListQuery = {
   email?: string;
   limit?: string;
@@ -35,12 +118,11 @@ export type UserListQuery = {
 
 export type CreateUserPayload = {
   email: string;
-  displayName?: string;
-  firstName?: string;
-  lastName?: string;
-  name?: string;
+  firstName: string;
+  lastName: string;
   password?: string;
   status?: UserStatus;
+  username?: string;
 };
 
 export type UpdateUserPayload = Partial<CreateUserPayload>;

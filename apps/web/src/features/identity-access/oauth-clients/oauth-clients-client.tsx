@@ -1,5 +1,6 @@
 "use client";
 
+import type { OAuthApi, OAuthScope } from "@/features/oauth-scopes/types";
 import { Filter, RefreshCw } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 
@@ -39,16 +40,20 @@ export function OAuthClientsClient({
   onRefresh,
   clients,
   locale,
+  apiCatalog = [],
+  scopeCatalog = [],
 }: {
   initialError?: string | null;
   onRefresh: () => void;
   clients: IdentityOAuthClient[];
   locale: string;
+  apiCatalog?: OAuthApi[];
+  scopeCatalog?: OAuthScope[];
 }) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<OAuthClientStatus | "">("");
   const [actionError, setActionError] = useState<string | null>(
-    initialError ?? null
+    initialError ?? null,
   );
   const [pendingClientId, setPendingClientId] = useState<string | null>(null);
   const [secret, setSecret] = useState<OneTimeOAuthSecret | null>(null);
@@ -60,16 +65,44 @@ export function OAuthClientsClient({
     return clients.filter((client) => {
       const matchesStatus = status ? client.status === status : true;
       const matchesSearch = normalizedSearch
-        ? [client.clientId, client.name, client.description, client.audience, ...(client.serviceDestinations ?? []).flatMap((destination) => [destination.audience, destination.resource, ...destination.scopes])].some((value) =>
+        ? [
+            client.clientId,
+            client.name,
+            client.description,
+            client.audience,
+            ...apiCatalog
+              .filter(
+                (api) =>
+                  api.audience === client.audience ||
+                  client.serviceDestinations?.some(
+                    (destination) => destination.audience === api.audience,
+                  ),
+              )
+              .map((api) => api.name),
+            ...scopeCatalog
+              .filter(
+                (scope) =>
+                  client.scopes?.includes(scope.code) ||
+                  client.serviceDestinations?.some((destination) =>
+                    destination.scopes.includes(scope.code),
+                  ),
+              )
+              .map((scope) => scope.name),
+            ...(client.serviceDestinations ?? []).flatMap((destination) => [
+              destination.audience,
+              destination.resource,
+              ...destination.scopes,
+            ]),
+          ].some((value) =>
             String(value ?? "")
               .toLowerCase()
-              .includes(normalizedSearch)
+              .includes(normalizedSearch),
           )
         : true;
 
       return matchesStatus && matchesSearch;
     });
-  }, [clients, search, status]);
+  }, [clients, search, status, apiCatalog, scopeCatalog]);
 
   function clearFilters() {
     setSearch("");
@@ -85,7 +118,7 @@ export function OAuthClientsClient({
 
   async function runAction(
     client: IdentityOAuthClient,
-    action: () => Promise<unknown>
+    action: () => Promise<unknown>,
   ) {
     const id = oauthClientId(client);
     setPendingClientId(id);
@@ -120,10 +153,14 @@ export function OAuthClientsClient({
         <OneTimeSecretPanel onDismiss={() => setSecret(null)} secret={secret} />
       ) : null}
 
-      <section aria-label="Clientes OAuth" className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+      <section
+        aria-label="Clientes OAuth"
+        className="overflow-hidden rounded-lg border border-border bg-card shadow-sm"
+      >
         <div className="flex flex-col gap-3 p-5 lg:flex-row lg:items-center lg:justify-between">
           <span aria-live="polite" className="text-sm text-muted-foreground">
-            {clients.length} {clients.length === 1 ? "cliente OAuth" : "clientes OAuth"}
+            {clients.length}{" "}
+            {clients.length === 1 ? "cliente OAuth" : "clientes OAuth"}
           </span>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="w-full sm:w-72">
@@ -132,14 +169,19 @@ export function OAuthClientsClient({
                 onChange={(event) => setSearch(event.target.value)}
                 onClear={() => setSearch("")}
                 aria-label="Buscar clientes OAuth"
-                placeholder="Buscar por cliente, audiencia, destino o scope"
+                placeholder="Buscar por aplicación, servicio o permiso"
                 value={search}
               />
             </div>
             <div className="flex items-center gap-2">
               <DropdownMenu>
                 <DropdownMenuTrigger
-                  render={<Button className="h-10 flex-1 px-4 font-semibold sm:flex-none" variant="outline" />}
+                  render={
+                    <Button
+                      className="h-10 flex-1 px-4 font-semibold sm:flex-none"
+                      variant="outline"
+                    />
+                  }
                   aria-label="Filtrar por estado"
                   disabled={isPending}
                   type="button"
@@ -177,7 +219,14 @@ export function OAuthClientsClient({
                   </DropdownMenuRadioGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Button aria-label="Recargar clientes OAuth" className="size-10" disabled={isPending || pendingClientId !== null} onClick={refresh} size="icon" variant="ghost">
+              <Button
+                aria-label="Recargar clientes OAuth"
+                className="size-10"
+                disabled={isPending || pendingClientId !== null}
+                onClick={refresh}
+                size="icon"
+                variant="ghost"
+              >
                 <RefreshCw className="size-4" />
               </Button>
             </div>
@@ -190,23 +239,29 @@ export function OAuthClientsClient({
               actionLabel="Reintentar"
               error={new Error(actionError)}
               onRetry={refresh}
-              title="No se pudo cargar OAuth clients"
+              title="No se pudo completar la acción"
             />
           ) : null}
 
           {!actionError ? (
             <OAuthClientsTable
               clients={filteredClients}
+              apiCatalog={apiCatalog}
+              scopeCatalog={scopeCatalog}
               isFiltered={Boolean(search.trim() || status)}
               onClearFilters={clearFilters}
               locale={locale}
               onDelete={(client) =>
-                runAction(client, () => deleteOAuthClient(oauthClientId(client)))
+                runAction(client, () =>
+                  deleteOAuthClient(oauthClientId(client)),
+                )
               }
               onRotateSecret={handleRotateSecret}
               onStatus={(client, nextStatus) =>
                 runAction(client, () =>
-                  updateOAuthClient(oauthClientId(client), { status: nextStatus })
+                  updateOAuthClient(oauthClientId(client), {
+                    status: nextStatus,
+                  }),
                 )
               }
               pendingClientId={pendingClientId}
@@ -214,10 +269,16 @@ export function OAuthClientsClient({
           ) : null}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-4 text-sm text-muted-foreground">
-          <span aria-live="polite">{filteredClients.length} de {clients.length} clientes</span>
+          <span aria-live="polite">
+            {filteredClients.length} de {clients.length} clientes
+          </span>
           {search.trim() || status ? (
-            <Button className="h-10" onClick={clearFilters} variant="ghost">Limpiar filtros</Button>
-          ) : <span>Todos los estados</span>}
+            <Button className="h-10" onClick={clearFilters} variant="ghost">
+              Limpiar filtros
+            </Button>
+          ) : (
+            <span>Todos los estados</span>
+          )}
         </div>
       </section>
     </div>

@@ -51,3 +51,16 @@ Las pruebas usan servicios upstream y Redis simulados.
 ## Organización de pruebas y módulos
 
 Todas las pruebas del proyecto están en `../../test/`: API en `api/unit` y `api/e2e`, y frontend en `web`. Las configuraciones Jest y TypeScript de pruebas están junto a los tests. Los comandos de pruebas anteriores siguen funcionando. Los controladores y servicios de cada recurso se agrupan en carpetas dentro de su módulo, junto a sus DTOs y tipos específicos.
+
+## Administración de clientes OAuth
+
+Console conserva el tipo de cliente durante la edición. Para cambiar entre público
+y confidencial se crea otro cliente; `PATCH /identity-access/oauth-clients/:id`
+rechaza el campo `type`. La rotación comprueba que el cliente sea confidencial y no
+esté eliminado antes de solicitar un nuevo secreto a Identity.
+
+`GET /identity-access/oauth-clients/connection-settings`, protegido por el mismo
+guard del módulo, expone únicamente `issuer`, `authorizationUrl`, `tokenUrl` y
+`jwksUrl` de la configuración SSO del ambiente. La vista de conexión combina esas
+URLs con el ID, el servicio principal, los permisos y los destinos del cliente.
+La configuración copiable no incluye secretos ni tokens.

@@ -4,7 +4,22 @@ import { Save, X } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/zuno/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/zuno/card";
 import { Input } from "@/components/zuno/input";
+import { Label } from "@/components/zuno/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/zuno/select";
 import type {
   CreateUserPayload,
   IdentityUser,
@@ -14,7 +29,8 @@ import type {
 
 const statusOptions: { label: string; value: UserStatus }[] = [
   { label: "Activo", value: "active" },
-  { label: "Suspendido", value: "suspended" },
+  { label: "Suspendido", value: "inactive" },
+  { label: "Pendiente", value: "pending" },
   { label: "Bloqueado", value: "locked" },
   { label: "Eliminado", value: "deleted" },
 ];
@@ -23,15 +39,40 @@ type UserFormState = CreateUserPayload & { id?: string };
 
 function initialState(user?: IdentityUser): UserFormState {
   return {
-    displayName: user?.displayName ? String(user.displayName) : "",
     email: user?.email ? String(user.email) : "",
     firstName: user?.firstName ? String(user.firstName) : "",
     id: user?.id ? String(user.id) : user?.sub ? String(user.sub) : undefined,
     lastName: user?.lastName ? String(user.lastName) : "",
-    name: user?.name ? String(user.name) : "",
     password: "",
     status: (user?.status as UserStatus | undefined) ?? "active",
+    username: user?.username ? String(user.username) : "",
   };
+}
+
+function FormField({
+  children,
+  htmlFor,
+  label,
+  required = false,
+}: {
+  children: React.ReactNode;
+  htmlFor: string;
+  label: string;
+  required?: boolean;
+}) {
+  return (
+    <div className="grid min-w-0 gap-2">
+      <Label htmlFor={htmlFor}>
+        {label}
+        {required ? (
+          <span aria-hidden="true" className="ml-0.5 text-destructive">
+            *
+          </span>
+        ) : null}
+      </Label>
+      {children}
+    </div>
+  );
 }
 
 export function UserForm({
@@ -40,6 +81,7 @@ export function UserForm({
   onCancel,
   onSubmit,
   pending,
+  showHeader = true,
   user,
 }: {
   error?: string | null;
@@ -47,133 +89,172 @@ export function UserForm({
   onCancel: () => void;
   onSubmit: (payload: CreateUserPayload | UpdateUserPayload) => Promise<void>;
   pending?: boolean;
+  showHeader?: boolean;
   user?: IdentityUser;
 }) {
   const [form, setForm] = useState<UserFormState>(() => initialState(user));
 
-  function update<K extends keyof UserFormState>(key: K, value: UserFormState[K]) {
+  function update<K extends keyof UserFormState>(
+    key: K,
+    value: UserFormState[K],
+  ) {
     setForm((current) => ({ ...current, [key]: value }));
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const payload = {
-      displayName: form.displayName?.trim(),
+    await onSubmit({
       email: form.email.trim(),
-      firstName: form.firstName?.trim(),
-      lastName: form.lastName?.trim(),
-      name: form.name?.trim(),
-      password: form.password?.trim(),
+      firstName: form.firstName.trim(),
+      lastName: form.lastName.trim(),
+      password: mode === "create" ? form.password : undefined,
       status: form.status,
-    };
-
-    await onSubmit(payload);
+      username: form.username?.trim(),
+    });
   }
 
   return (
-    <form
-      className="rounded-lg border border-border bg-card p-5 shadow-sm"
-      onSubmit={handleSubmit}
-    >
-      <div className="flex flex-col gap-1">
-        <h2 className="text-lg font-semibold">
-          {mode === "create" ? "Crear usuario" : "Editar usuario"}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {mode === "create"
-            ? "Alta administrativa en Hemia ID desde Console API."
-            : "Actualiza campos administrativos del usuario seleccionado."}
-        </p>
-      </div>
+    <Card className="overflow-hidden rounded-lg shadow-sm">
+      <form onSubmit={handleSubmit}>
+        {showHeader ? (
+          <CardHeader className="border-b border-border">
+            <CardTitle>
+              {mode === "create" ? "Crear usuario" : "Editar usuario"}
+            </CardTitle>
+            <CardDescription>
+              {mode === "create"
+                ? "Registra una cuenta con sus datos básicos de acceso."
+                : "Actualiza los datos administrativos del usuario."}
+            </CardDescription>
+          </CardHeader>
+        ) : null}
 
-      <div className="mt-5 grid gap-4 md:grid-cols-2">
-        <label className="grid gap-2 text-sm font-medium">
-          Email
-          <Input
-            aria-invalid={Boolean(error && !form.email)}
-            className="h-8 bg-card"
-            onChange={(event) => update("email", event.target.value)}
-            required={mode === "create"}
-            type="email"
-            value={form.email}
-          />
-        </label>
-        <label className="grid gap-2 text-sm font-medium">
-          Password
-          <Input
-            className="h-8 bg-card"
-            onChange={(event) => update("password", event.target.value)}
-            placeholder={mode === "edit" ? "Dejar vacio para no cambiar" : ""}
-            type="password"
-            value={form.password}
-          />
-        </label>
-        <label className="grid gap-2 text-sm font-medium">
-          Nombre
-          <Input
-            className="h-8 bg-card"
-            onChange={(event) => update("firstName", event.target.value)}
-            value={form.firstName}
-          />
-        </label>
-        <label className="grid gap-2 text-sm font-medium">
-          Apellido
-          <Input
-            className="h-8 bg-card"
-            onChange={(event) => update("lastName", event.target.value)}
-            value={form.lastName}
-          />
-        </label>
-        <label className="grid gap-2 text-sm font-medium">
-          Nombre completo
-          <Input
-            className="h-8 bg-card"
-            onChange={(event) => update("name", event.target.value)}
-            value={form.name}
-          />
-        </label>
-        <label className="grid gap-2 text-sm font-medium">
-          Display name
-          <Input
-            className="h-8 bg-card"
-            onChange={(event) => update("displayName", event.target.value)}
-            value={form.displayName}
-          />
-        </label>
-        <label className="grid gap-2 text-sm font-medium">
-          Estado
-          <select
-            className="h-8 rounded-md border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            onChange={(event) => update("status", event.target.value as UserStatus)}
-            value={form.status}
+        <CardContent className={showHeader ? "pt-5" : "pt-6"}>
+          <div className="grid gap-5 md:grid-cols-2">
+            <FormField htmlFor="user-email" label="Email" required>
+              <Input
+                aria-invalid={Boolean(error && !form.email)}
+                autoComplete="email"
+                className="h-10 bg-card"
+                id="user-email"
+                maxLength={320}
+                onChange={(event) => update("email", event.target.value)}
+                placeholder="nombre@empresa.com"
+                required
+                type="email"
+                value={form.email}
+              />
+            </FormField>
+
+            <FormField htmlFor="user-username" label="Usuario">
+              <Input
+                autoComplete="username"
+                className="h-10 bg-card"
+                id="user-username"
+                maxLength={100}
+                onChange={(event) => update("username", event.target.value)}
+                placeholder="usuario.ejemplo"
+                value={form.username}
+              />
+            </FormField>
+
+            <FormField htmlFor="user-first-name" label="Nombre" required>
+              <Input
+                autoComplete="given-name"
+                className="h-10 bg-card"
+                id="user-first-name"
+                maxLength={100}
+                onChange={(event) => update("firstName", event.target.value)}
+                placeholder="Nombre"
+                required
+                value={form.firstName}
+              />
+            </FormField>
+
+            <FormField htmlFor="user-last-name" label="Apellido" required>
+              <Input
+                autoComplete="family-name"
+                className="h-10 bg-card"
+                id="user-last-name"
+                maxLength={100}
+                onChange={(event) => update("lastName", event.target.value)}
+                placeholder="Apellido"
+                required
+                value={form.lastName}
+              />
+            </FormField>
+
+            {mode === "create" && (
+              <FormField htmlFor="user-password" label="Contraseña">
+                <Input
+                  autoComplete="new-password"
+                  className="h-10 bg-card"
+                  id="user-password"
+                  maxLength={255}
+                  minLength={8}
+                  onChange={(event) => update("password", event.target.value)}
+                  placeholder="Mínimo 8 caracteres"
+                  type="password"
+                  value={form.password}
+                />
+              </FormField>
+            )}
+
+            <FormField htmlFor="user-status" label="Estado">
+              <Select
+                items={statusOptions}
+                onValueChange={(value) =>
+                  update("status", (value ?? "active") as UserStatus)
+                }
+                value={form.status}
+              >
+                <SelectTrigger className="h-10 bg-card" id="user-status">
+                  <SelectValue placeholder="Selecciona un estado" />
+                </SelectTrigger>
+                <SelectContent>
+                  {statusOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FormField>
+          </div>
+
+          {error ? (
+            <p
+              className="mt-5 rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm font-medium text-destructive"
+              role="alert"
+            >
+              {error}
+            </p>
+          ) : null}
+        </CardContent>
+
+        <div className="flex flex-col-reverse gap-2 border-t border-border bg-muted/20 px-6 py-4 sm:flex-row sm:justify-end">
+          <Button
+            className="h-10"
+            disabled={pending}
+            onClick={onCancel}
+            type="button"
+            variant="outline"
           >
-            {statusOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-
-      {error ? <p className="mt-4 text-sm font-medium text-destructive">{error}</p> : null}
-
-      <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button
-          className="h-8"
-          disabled={pending}
-          onClick={onCancel}
-          type="button"
-          variant="outline"
-        >
-          <X className="size-4" />
-          Cancelar
-        </Button>
-        <Button className="h-8" disabled={pending} type="submit">
-          <Save className="size-4" />
-          {pending ? "Guardando..." : "Guardar"}
-        </Button>
-      </div>
-    </form>
+            <X className="size-4" />
+            Cancelar
+          </Button>
+          <Button className="h-10" disabled={pending} type="submit">
+            <Save className="size-4" />
+            {pending
+              ? mode === "create"
+                ? "Creando..."
+                : "Guardando..."
+              : mode === "create"
+                ? "Crear usuario"
+                : "Guardar cambios"}
+          </Button>
+        </div>
+      </form>
+    </Card>
   );
 }

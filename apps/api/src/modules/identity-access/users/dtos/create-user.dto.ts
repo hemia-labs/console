@@ -10,6 +10,10 @@ export class CreateUserDto {
   password?: string;
 
   @IsOptional()
+  @IsString({ message: 'El username debe ser una cadena de texto' })
+  username?: string;
+
+  @IsOptional()
   @IsString({ message: 'El nombre debe ser una cadena de texto' })
   name?: string;
 

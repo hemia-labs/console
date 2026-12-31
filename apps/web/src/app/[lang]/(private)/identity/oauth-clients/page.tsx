@@ -19,14 +19,16 @@ export default async function OAuthClientsPage({
         actions={
           <Button
             className="h-10 px-4 font-semibold"
-            render={<Link href={localizedHref(lang, "/identity/oauth-clients/new")} />}
+            render={
+              <Link href={localizedHref(lang, "/identity/oauth-clients/new")} />
+            }
           >
             <Plus className="size-4" />
-            {"Crear OAuth client"}
+            {"Crear cliente OAuth"}
           </Button>
         }
         description="Administra las aplicaciones que se conectan a Hemia y sus permisos de acceso."
-        title={"OAuth clients"}
+        title={"Clientes OAuth"}
       />
       <OAuthClientsData locale={lang} />
     </div>

@@ -13,8 +13,8 @@ export default async function NewOAuthClientPage({
   return (
     <div className="space-y-6">
       <IdentityPageHeader
-        description="Crea un cliente OAuth. El secreto se muestra una sola vez al terminar."
-        title="Crear OAuth client"
+        description="Conecta una aplicación o servicio a Hemia. Elige cómo se conectará y qué permisos necesita."
+        title="Crear cliente OAuth"
       />
       <OAuthClientCreateClient cancelHref={cancelHref} />
     </div>

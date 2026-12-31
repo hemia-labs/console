@@ -23,13 +23,6 @@ import {
 } from "@/components/zuno/dropdown-menu";
 import { Input } from "@/components/zuno/input";
 import { Label } from "@/components/zuno/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/zuno/select";
 import { Textarea } from "@/components/ui/textarea";
 import type {
   CreateOAuthClientPayload,
@@ -67,17 +60,6 @@ const grantTypeOptions = [
 const responseTypeOptions = [
   { description: "Código de autorización", label: "code", value: "code" },
 ] as const;
-
-const statusOptions: { label: string; value: OAuthClientStatus }[] = [
-  { label: "Activo", value: "active" },
-  { label: "Suspendido", value: "suspended" },
-  { label: "Eliminado", value: "deleted" },
-];
-
-const typeOptions: { label: string; value: OAuthClientType }[] = [
-  { label: "Confidencial", value: "confidential" },
-  { label: "Público", value: "public" },
-];
 
 function FormField({
   children,
@@ -419,515 +401,568 @@ export function OAuthClientForm({
     await onSubmit(buildPayload(form));
   }
 
+  const protocol = (code: string) =>
+    protocolCodes.has(code) ||
+    [
+      "openid",
+      "profile",
+      "email",
+      "offline_access",
+      "address",
+      "phone",
+    ].includes(code);
+  const mainDestination = form.serviceDestinations.find(
+    (destination) => destination.audience === form.audience,
+  );
+  const showPrimaryRow = !form.destinationMode || !mainDestination;
+
+  function choosePrimary(audience: string) {
+    const oldScopes = form.scopes.filter((code) => !protocol(code));
+    let destinations = form.serviceDestinations.map((destination) => ({
+      ...destination,
+      scopes: [...destination.scopes],
+    }));
+    if (form.destinationMode && oldScopes.length) {
+      const old = destinations.find(
+        (destination) => destination.audience === form.audience,
+      );
+      if (old) old.scopes = [...new Set([...old.scopes, ...oldScopes])];
+      else if (primaryApi?.resource)
+        destinations = [
+          ...destinations,
+          {
+            audience: form.audience,
+            resource: primaryApi.resource,
+            scopes: oldScopes,
+          },
+        ];
+      else {
+        setDestinationError(
+          "Completa la URL del servicio principal en el catálogo antes de cambiarlo.",
+        );
+        return;
+      }
+    }
+    setDestinationError(null);
+    setForm({
+      ...form,
+      audience,
+      scopes: form.scopes.filter(protocol),
+      serviceDestinations: destinations,
+    });
+  }
+
+  const primaryApiPicker = (
+    <FormField htmlFor="audience" label="Servicio principal *">
+      <select
+        id="audience"
+        required
+        className="h-10 w-full rounded-md border border-input bg-card px-3 text-sm"
+        value={form.audience}
+        onChange={(event) => choosePrimary(event.target.value)}
+      >
+        <option value="">Selecciona un servicio</option>
+        {apiCatalog
+          .filter((api) => api.enabled || api.audience === form.audience)
+          .map((api) => (
+            <option key={api.id} value={api.audience}>
+              {api.name}
+              {!api.enabled ? " · Deshabilitado" : ""}
+            </option>
+          ))}
+        {form.audience &&
+          !apiCatalog.some((api) => api.audience === form.audience) && (
+            <option value={form.audience}>
+              {form.audience} (no registrado)
+            </option>
+          )}
+      </select>
+    </FormField>
+  );
+
   return (
     <Card className="overflow-hidden rounded-lg shadow-sm">
       <form onSubmit={handleSubmit} aria-busy={pending || undefined}>
         <fieldset disabled={pending} className="min-w-0 divide-y divide-border">
           <section
-            className="grid gap-5 p-5 lg:grid-cols-[15rem_minmax(0,1fr)]"
+            className="space-y-5 p-5"
             aria-labelledby="client-general-heading"
           >
-            <div>
-              <h2
-                className="text-base font-semibold"
-                id="client-general-heading"
-              >
-                Información general
-              </h2>
-              <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                Identifica la aplicación y define su tipo y estado.
-              </p>
-            </div>
-            <div className="grid min-w-0 gap-5 sm:grid-cols-2">
-              <FormField htmlFor="client-name" label="Nombre del cliente OAuth">
-                <Input id="client-name" className="h-10 bg-card" maxLength={200}
-                  placeholder="Ej. Integraciones de mi aplicación" value={form.name}
-                  onChange={(event) => update("name", event.target.value)} />
+            <h2 id="client-general-heading" className="text-base font-semibold">
+              Datos de la aplicación
+            </h2>
+            <div className="grid items-start gap-5 sm:grid-cols-2">
+              <FormField htmlFor="client-name" label="Nombre de la aplicación">
+                <Input
+                  id="client-name"
+                  className="h-10"
+                  maxLength={200}
+                  value={form.name}
+                  onChange={(event) => update("name", event.target.value)}
+                />
               </FormField>
-              <div className="sm:col-span-2">
-                <FormField htmlFor="client-description" label="¿Para qué se utiliza este cliente OAuth?">
-                  <Textarea id="client-description" maxLength={2000} rows={3}
-                    aria-describedby="client-description-help"
-                    placeholder="Ej. Permite a la aplicación consultar planes y registrar la aceptación de documentos en los servicios seleccionados."
-                    value={form.description} onChange={(event) => update("description", event.target.value)} />
-                </FormField>
-                <p id="client-description-help" className="mt-2 text-xs text-muted-foreground">Describe qué sistema lo utiliza y qué operaciones realiza. Esta descripción sirve para identificarlo al configurar una integración.</p>
-              </div>
               <FormField htmlFor="clientId" label="ID del cliente *">
                 <Input
-                  className="h-10 bg-card"
                   id="clientId"
-                  onChange={(event) => update("clientId", event.target.value)}
+                  className="h-10 font-mono"
                   required
+                  maxLength={120}
                   value={form.clientId}
+                  onChange={(event) => update("clientId", event.target.value)}
                 />
               </FormField>
-              <FormField htmlFor="audience" label="API principal *">
-                <select
-                  id="audience"
-                  required
-                  className="h-10 w-full rounded-md border border-input bg-card px-3 text-sm"
-                  value={form.audience}
-                  onChange={(event) => {
-                    setForm((current) => ({
-                      ...current,
-                      audience: event.target.value,
-                      scopes: current.scopes.filter((code) =>
-                        scopeCatalog.some(
-                          (scope) =>
-                            scope.code === code && scope.kind === "protocol",
-                        ),
-                      ),
-                    }));
-                  }}
-                >
-                  <option value="">Selecciona una API</option>
-                  {apiCatalog
-                    .filter(
-                      (api) => api.enabled || api.audience === form.audience,
-                    )
-                    .map((api) => (
-                      <option key={api.id} value={api.audience}>
-                        {api.name} · {api.audience}
-                        {!api.enabled ? " · Deshabilitada" : ""}
-                      </option>
-                    ))}
-                  {form.audience &&
-                    !apiCatalog.some(
-                      (api) => api.audience === form.audience,
-                    ) && (
-                      <option value={form.audience}>
-                        {form.audience} (no registrada)
-                      </option>
-                    )}
-                </select>
-              </FormField>
-              <FormField
-                htmlFor="primary-api-url"
-                label="URL de la API principal"
-              >
-                <Input
-                  id="primary-api-url"
-                  className="h-10 bg-card"
-                  readOnly
-                  value={primaryApi?.resource ?? ""}
-                  placeholder={
-                    form.audience
-                      ? "URL pendiente en el catálogo de APIs"
-                      : "Selecciona una API principal"
-                  }
-                />
-              </FormField>
-              <FormField htmlFor="type" label="Tipo">
-                <Select
-                  disabled={pending}
-                  items={typeOptions}
-                  onValueChange={(value) => {
-                    if (value) update("type", value as OAuthClientType);
-                  }}
-                  value={form.type}
-                >
-                  <SelectTrigger className="h-10 w-full bg-card" id="type">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {typeOptions.map((option) => (
-                      <SelectItem
-                        className="min-h-10"
-                        key={option.value}
-                        value={option.value}
-                      >
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </FormField>
-              <FormField htmlFor="status" label="Estado">
-                <Select
-                  disabled={pending}
-                  items={statusOptions}
-                  onValueChange={(value) => {
-                    if (value) update("status", value as OAuthClientStatus);
-                  }}
-                  value={form.status}
-                >
-                  <SelectTrigger className="h-10 w-full bg-card" id="status">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {statusOptions.map((option) => (
-                      <SelectItem
-                        className="min-h-10"
-                        key={option.value}
-                        value={option.value}
-                      >
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </FormField>
-              <p className="text-xs text-muted-foreground sm:col-span-2">
-                * Campos obligatorios
-              </p>
             </div>
-          </section>
-
-          <section
-            className="grid gap-5 p-5 lg:grid-cols-[15rem_minmax(0,1fr)]"
-            aria-labelledby="client-oauth-heading"
-          >
-            <div>
-              <h2 className="text-base font-semibold" id="client-oauth-heading">
-                Configuración OAuth
-              </h2>
-              <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                Define las redirecciones, los flujos y los permisos de la
-                aplicación.
-              </p>
-            </div>
-            <div className="min-w-0 space-y-5">
-              <FormField htmlFor="redirectUris" label="URLs de redirección">
+            <FormField
+              htmlFor="client-description"
+              label="¿Para qué se utiliza este cliente OAuth?"
+            >
+              <Textarea
+                id="client-description"
+                rows={2}
+                maxLength={2000}
+                value={form.description}
+                onChange={(event) => update("description", event.target.value)}
+              />
+            </FormField>
+            {(form.grantTypes.includes("authorization_code") ||
+              form.redirectUris) && (
+              <FormField htmlFor="redirectUris" label="URLs de retorno">
                 <Textarea
-                  className="min-h-28 bg-card font-mono text-sm"
+                  className="font-mono text-sm"
                   id="redirectUris"
+                  rows={2}
+                  placeholder="https://mi-app.com/auth/callback"
+                  value={form.redirectUris}
                   onChange={(event) =>
                     update("redirectUris", event.target.value)
                   }
-                  placeholder="https://app.hemia.cloud/callback"
-                  rows={3}
-                  value={form.redirectUris}
                 />
               </FormField>
-              <div className="grid gap-5 sm:grid-cols-2">
-                <FormField htmlFor="grantTypes" label="Flujos permitidos">
-                  <OAuthMultiSelect
-                    disabled={pending}
-                    id="grantTypes"
-                    label="Flujos permitidos"
-                    onChange={(value) => update("grantTypes", value)}
-                    options={grantTypeOptions}
-                    placeholder="Selecciona los flujos"
-                    value={form.grantTypes}
-                  />
-                </FormField>
-                <FormField htmlFor="responseTypes" label="Tipos de respuesta">
-                  <OAuthMultiSelect
-                    disabled={pending}
-                    id="responseTypes"
-                    label="Tipos de respuesta"
-                    onChange={(value) => update("responseTypes", value)}
-                    options={responseTypeOptions}
-                    placeholder="Selecciona los tipos de respuesta"
-                    value={form.responseTypes}
-                  />
-                </FormField>
-              </div>
-              {(
-                [
-                  {
-                    kind: "protocol",
-                    id: "protocol-scopes",
-                    label: "Scopes de autenticación",
-                  },
-                  {
-                    kind: "api",
-                    id: "scopes",
-                    label: "Permisos de la API principal",
-                  },
-                ] as const
-              ).map((group) => (
+            )}
+          </section>
+
+          <section
+            className="space-y-5 p-5"
+            aria-labelledby="client-services-heading"
+          >
+            <h2
+              id="client-services-heading"
+              className="text-base font-semibold"
+            >
+              Servicios autorizados
+            </h2>
+            {showPrimaryRow && (
+              <div className="space-y-3">
+                {primaryApiPicker}
                 <FormField
-                  key={group.kind}
-                  htmlFor={group.id}
-                  label={group.label}
+                  htmlFor="scopes"
+                  label="Permisos del servicio principal"
                 >
                   <ScopePicker
-                    id={group.id}
+                    id="scopes"
                     disabled={pending}
                     scopes={scopeCatalog
                       .filter(
                         (scope) =>
-                          scope.kind === group.kind &&
-                          (group.kind === "protocol" ||
-                            (primaryApi?.enabled &&
-                              primaryApi.scopes.includes(scope.code))),
+                          scope.kind === "api" &&
+                          primaryApi?.enabled &&
+                          primaryApi.scopes.includes(scope.code),
                       )
                       .map((scope) => ({
                         ...scope,
                         audience: form.audience,
-                        resource:
-                          group.kind === "api"
-                            ? (primaryApi?.resource ?? null)
-                            : null,
+                        resource: primaryApi?.resource ?? null,
                       }))}
                     value={form.scopes
-                      .filter(
-                        (code) =>
-                          protocolCodes.has(code) ===
-                          (group.kind === "protocol"),
-                      )
+                      .filter((code) => !protocol(code))
                       .map((code) => ({ code, audience: form.audience }))}
                     onChange={(refs) =>
                       update("scopes", [
-                        ...form.scopes.filter(
-                          (code) =>
-                            protocolCodes.has(code) !==
-                            (group.kind === "protocol"),
-                        ),
+                        ...form.scopes.filter(protocol),
                         ...refs.map((ref) => ref.code),
                       ])
                     }
                   />
                 </FormField>
-              ))}
-            </div>
-          </section>
-
-          <section
-            className="grid gap-5 p-5 lg:grid-cols-[15rem_minmax(0,1fr)]"
-            aria-labelledby="client-destinations-heading"
-          >
-            <div>
-              <h2
-                className="text-base font-semibold"
-                id="client-destinations-heading"
-              >
-                Permisos por API
-              </h2>
-              <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                Selecciona cada API y los permisos que podrá solicitar el
-                cliente. La audiencia y la URL provienen del catálogo de APIs.
-              </p>
-            </div>
-            <div className="min-w-0 space-y-5">
-              <label className="flex min-h-10 items-center gap-3 text-sm">
-                <input
-                  type="checkbox"
-                  checked={form.destinationMode}
-                  onChange={(e) => {
-                    update("destinationMode", e.target.checked);
-                    setDestinationError(null);
-                  }}
-                />
-                Autorizar APIs adicionales
-              </label>
-              {!form.destinationMode && form.hadServiceDestinations ? (
-                <p role="alert" className="text-sm text-destructive">
-                  Al guardar se eliminarán los permisos por destino y se usarán
-                  la audiencia y los scopes generales.
-                </p>
-              ) : null}
-              {form.destinationMode ? (
-                <>
-                  {form.serviceDestinations.map((destination, index) => {
-                    const change = (value: Partial<OAuthServiceDestination>) =>
-                      update(
-                        "serviceDestinations",
-                        form.serviceDestinations.map((item, i) =>
-                          i === index ? { ...item, ...value } : item,
-                        ),
-                      );
-                    return (
-                      <div
-                        className="space-y-4 rounded-lg border border-border p-4"
-                        key={index}
-                      >
-                        <h3 className="text-sm font-semibold">
-                          Destino {index + 1}
-                        </h3>
-                        <FormField
-                          htmlFor={`resource-${index}`}
-                          label="API autorizada *"
-                        >
-                          <select
-                            id={`resource-${index}`}
-                            required
-                            className="h-10 w-full rounded-md border border-input bg-card px-3 text-sm"
-                            value={destination.audience}
-                            onChange={(event) => {
-                              const api = apiCatalog.find(
-                                (api) => api.audience === event.target.value,
-                              );
-                              change({
-                                audience: api?.audience ?? "",
-                                resource: api?.resource ?? "",
-                                scopes: [],
-                              });
-                            }}
-                          >
-                            <option value="">Selecciona una API</option>
-                            {apiCatalog
-                              .filter(
-                                (api) =>
-                                  (api.enabled && api.resource) ||
-                                  api.audience === destination.audience,
-                              )
-                              .map((api) => (
-                                <option key={api.id} value={api.audience}>
-                                  {api.name} · {api.audience}
-                                </option>
-                              ))}
-                            {destination.audience &&
-                              !apiCatalog.some(
-                                (api) => api.audience === destination.audience,
-                              ) && (
-                                <option value={destination.audience}>
-                                  {destination.audience} (no registrada)
-                                </option>
-                              )}
-                          </select>
-                          <p className="break-all text-xs text-muted-foreground">
-                            {destination.resource}
-                          </p>
-                        </FormField>
-                        <FormField
-                          htmlFor={`destination-scopes-${index}`}
-                          label="Scopes del destino"
-                        >
-                          <ScopePicker
-                            id={`destination-scopes-${index}`}
-                            disabled={pending}
-                            scopes={scopeCatalog
-                              .filter(
-                                (scope) =>
-                                  scope.kind === "api" &&
-                                  apiCatalog.some(
-                                    (api) =>
-                                      api.enabled &&
-                                      api.audience === destination.audience &&
-                                      api.resource === destination.resource &&
-                                      api.scopes.includes(scope.code),
-                                  ),
-                              )
-                              .map((scope) => ({
-                                ...scope,
-                                audience: destination.audience,
-                                resource: destination.resource,
-                              }))}
-                            value={destination.scopes.map((code) => ({
-                              audience: destination.audience,
-                              code,
-                            }))}
-                            onChange={(refs) =>
-                              change({ scopes: refs.map((ref) => ref.code) })
-                            }
-                          />
-                        </FormField>
+              </div>
+            )}
+            {form.destinationMode &&
+              form.serviceDestinations.map((destination, index) => {
+                const principal = destination.audience === form.audience;
+                const change = (value: Partial<OAuthServiceDestination>) =>
+                  update(
+                    "serviceDestinations",
+                    form.serviceDestinations.map((item, i) =>
+                      i === index ? { ...item, ...value } : item,
+                    ),
+                  );
+                return (
+                  <div
+                    className="space-y-3 border-b border-border pb-5 last:border-0"
+                    key={index}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      {principal ? (
+                        <span className="rounded bg-secondary px-2 py-1 text-xs font-medium text-primary">
+                          Principal
+                        </span>
+                      ) : (
                         <Button
                           type="button"
-                          variant="outline"
                           className="h-10"
-                          onClick={() => {
-                            update(
-                              "serviceDestinations",
-                              form.serviceDestinations.filter(
-                                (_, i) => i !== index,
-                              ),
-                            );
-                          }}
+                          variant="ghost"
+                          onClick={() => choosePrimary(destination.audience)}
                         >
-                          Quitar destino {index + 1}
+                          Usar como principal
                         </Button>
-                      </div>
-                    );
-                  })}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-10"
-                    disabled={pending || form.serviceDestinations.length >= 32}
-                    onClick={() =>
-                      update("serviceDestinations", [
-                        ...form.serviceDestinations,
-                        { resource: "", audience: "", scopes: [] },
-                      ])
-                    }
-                  >
-                    Agregar destino
-                  </Button>
-                </>
-              ) : null}
-              {destinationError ? (
-                <p role="alert" className="text-sm text-destructive">
-                  {destinationError}
-                </p>
-              ) : null}
-            </div>
+                      )}
+                      <Button
+                        type="button"
+                        className="ml-auto h-10"
+                        variant="outline"
+                        disabled={pending || principal}
+                        title={
+                          principal
+                            ? "Elige otro servicio principal antes de quitar este."
+                            : undefined
+                        }
+                        onClick={() =>
+                          update(
+                            "serviceDestinations",
+                            form.serviceDestinations.filter(
+                              (_, i) => i !== index,
+                            ),
+                          )
+                        }
+                      >
+                        Quitar servicio {index + 1}
+                      </Button>
+                    </div>
+                    <FormField
+                      htmlFor={`resource-${index}`}
+                      label={
+                        principal
+                          ? "Servicio principal *"
+                          : `Servicio ${index + 1} *`
+                      }
+                    >
+                      <select
+                        id={`resource-${index}`}
+                        required
+                        className="h-10 w-full rounded-md border border-input bg-card px-3 text-sm"
+                        value={destination.audience}
+                        disabled={principal}
+                        onChange={(event) => {
+                          const api = apiCatalog.find(
+                            (api) => api.audience === event.target.value,
+                          );
+                          change({
+                            audience: api?.audience ?? "",
+                            resource: api?.resource ?? "",
+                            scopes: [],
+                          });
+                        }}
+                      >
+                        <option value="">Selecciona un servicio</option>
+                        {apiCatalog
+                          .filter(
+                            (api) =>
+                              (api.enabled &&
+                                api.resource &&
+                                !form.serviceDestinations.some(
+                                  (item) =>
+                                    item.audience === api.audience &&
+                                    item !== destination,
+                                )) ||
+                              api.audience === destination.audience,
+                          )
+                          .map((api) => (
+                            <option key={api.id} value={api.audience}>
+                              {api.name}
+                            </option>
+                          ))}
+                        {destination.audience &&
+                          !apiCatalog.some(
+                            (api) => api.audience === destination.audience,
+                          ) && (
+                            <option value={destination.audience}>
+                              {destination.audience} (no registrado)
+                            </option>
+                          )}
+                      </select>
+                    </FormField>
+                    <FormField
+                      htmlFor={`destination-scopes-${index}`}
+                      label="Permisos"
+                    >
+                      <ScopePicker
+                        id={`destination-scopes-${index}`}
+                        disabled={pending}
+                        scopes={scopeCatalog
+                          .filter(
+                            (scope) =>
+                              scope.kind === "api" &&
+                              apiCatalog.some(
+                                (api) =>
+                                  api.enabled &&
+                                  api.audience === destination.audience &&
+                                  api.resource === destination.resource &&
+                                  api.scopes.includes(scope.code),
+                              ),
+                          )
+                          .map((scope) => ({
+                            ...scope,
+                            audience: destination.audience,
+                            resource: destination.resource,
+                          }))}
+                        value={[
+                          ...new Set([
+                            ...destination.scopes,
+                            ...(principal
+                              ? form.scopes.filter((code) => !protocol(code))
+                              : []),
+                          ]),
+                        ].map((code) => ({
+                          code,
+                          audience: destination.audience,
+                        }))}
+                        onChange={(refs) => {
+                          const selected = refs.map((ref) => ref.code);
+                          setForm((current) => ({
+                            ...current,
+                            ...(principal
+                              ? {
+                                  scopes: [
+                                    ...current.scopes.filter(protocol),
+                                    ...selected.filter((code) =>
+                                      current.scopes.includes(code),
+                                    ),
+                                  ],
+                                }
+                              : {}),
+                            serviceDestinations:
+                              current.serviceDestinations.map((item, i) =>
+                                i === index
+                                  ? { ...item, scopes: selected }
+                                  : item,
+                              ),
+                          }));
+                        }}
+                      />
+                    </FormField>
+                    <p className="break-all text-xs text-muted-foreground">
+                      {destination.resource}
+                    </p>
+                  </div>
+                );
+              })}
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10"
+              disabled={pending || form.serviceDestinations.length >= 32}
+              onClick={() => {
+                const primaryScopes = form.scopes.filter(
+                  (code) => !protocol(code),
+                );
+                if (
+                  !form.destinationMode &&
+                  primaryScopes.length &&
+                  !primaryApi?.resource
+                ) {
+                  setDestinationError(
+                    "Completa la URL del servicio principal en el catálogo antes de agregar otro servicio.",
+                  );
+                  return;
+                }
+                setForm((current) => ({
+                  ...current,
+                  destinationMode: true,
+                  serviceDestinations: [
+                    ...current.serviceDestinations,
+                    ...(!current.destinationMode &&
+                    primaryScopes.length &&
+                    primaryApi?.resource
+                      ? [
+                          {
+                            audience: current.audience,
+                            resource: primaryApi.resource,
+                            scopes: primaryScopes,
+                          },
+                        ]
+                      : []),
+                    { resource: "", audience: "", scopes: [] },
+                  ],
+                }));
+              }}
+            >
+              Agregar servicio
+            </Button>
+            {destinationError && (
+              <p role="alert" className="text-sm text-destructive">
+                {destinationError}
+              </p>
+            )}
           </section>
 
           <section
-            className="grid gap-5 p-5 lg:grid-cols-[15rem_minmax(0,1fr)]"
-            aria-labelledby="client-consent-heading"
+            className="space-y-4 p-5"
+            aria-labelledby="client-user-data-heading"
           >
-            <div>
-              <h2
-                className="text-base font-semibold"
-                id="client-consent-heading"
-              >
-                Consentimiento
-              </h2>
-              <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                Define si el usuario debe aprobar los permisos solicitados.
-              </p>
-            </div>
-            <div className="flex min-h-10 items-start justify-between gap-4">
-              <div>
-                <Label id="requiresConsent-label" htmlFor="requiresConsent">
-                  Solicitar consentimiento
-                </Label>
-              </div>
-              <div className="flex h-10 shrink-0 items-center">
+            <h2
+              id="client-user-data-heading"
+              className="text-base font-semibold"
+            >
+              Datos del usuario y sesión
+            </h2>
+            <FormField
+              htmlFor="protocol-scopes"
+              label="Datos y permisos de sesión"
+            >
+              <ScopePicker
+                descriptiveProtocolLabels
+                id="protocol-scopes"
+                disabled={pending}
+                scopes={scopeCatalog
+                  .filter((scope) => scope.kind === "protocol")
+                  .map((scope) => ({
+                    ...scope,
+                    audience: form.audience,
+                    resource: null,
+                  }))}
+                value={form.scopes
+                  .filter(protocol)
+                  .map((code) => ({ code, audience: form.audience }))}
+                onChange={(refs) =>
+                  update("scopes", [
+                    ...form.scopes.filter((code) => !protocol(code)),
+                    ...refs.map((ref) => ref.code),
+                  ])
+                }
+              />
+            </FormField>
+            {form.grantTypes.includes("authorization_code") && (
+              <label className="flex min-h-10 items-center justify-between gap-3 text-sm">
+                <span>Pedir al usuario que apruebe los permisos</span>
                 <Switch
-                  disabled={pending}
-                  id="requiresConsent"
-                  aria-labelledby="requiresConsent-label"
+                  aria-label="Pedir al usuario que apruebe los permisos"
                   checked={form.requiresConsent}
                   onCheckedChange={(checked) =>
                     update("requiresConsent", checked)
                   }
                 />
-              </div>
-            </div>
+              </label>
+            )}
           </section>
-        </fieldset>
 
-        {error ? (
+          <details className="p-5">
+            <summary className="min-h-10 cursor-pointer content-center font-semibold focus-visible:outline-2 focus-visible:outline-ring">
+              Configuración avanzada
+            </summary>
+            <div className="grid gap-5 pt-4 sm:grid-cols-2">
+              <FormField htmlFor="type" label="Tipo de cliente">
+                <Input
+                  id="type"
+                  className="h-10"
+                  readOnly
+                  value={
+                    form.type === "public"
+                      ? "Público · sin secreto"
+                      : "Confidencial · con secreto"
+                  }
+                />
+                <p className="text-xs text-muted-foreground">
+                  El tipo se define al crear. Crea otro cliente para cambiarlo.
+                </p>
+              </FormField>
+              <FormField
+                htmlFor="primary-api-url"
+                label="URL del servicio principal"
+              >
+                <Input
+                  id="primary-api-url"
+                  className="h-10"
+                  readOnly
+                  value={primaryApi?.resource ?? ""}
+                />
+              </FormField>
+              <FormField htmlFor="grantTypes" label="Flujos OAuth">
+                <OAuthMultiSelect
+                  disabled={pending}
+                  id="grantTypes"
+                  label="Flujos OAuth"
+                  onChange={(value) => update("grantTypes", value)}
+                  options={grantTypeOptions.filter(
+                    (option) =>
+                      form.type === "confidential" ||
+                      option.value !== "client_credentials",
+                  )}
+                  placeholder="Selecciona los flujos"
+                  value={form.grantTypes}
+                />
+              </FormField>
+              <FormField htmlFor="responseTypes" label="Tipos de respuesta">
+                <OAuthMultiSelect
+                  disabled={pending}
+                  id="responseTypes"
+                  label="Tipos de respuesta"
+                  onChange={(value) => update("responseTypes", value)}
+                  options={responseTypeOptions}
+                  placeholder="Selecciona los tipos de respuesta"
+                  value={form.responseTypes}
+                />
+              </FormField>
+            </div>
+            {form.hadServiceDestinations && (
+              <div className="mt-5 space-y-2">
+                <label className="flex min-h-10 items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={form.destinationMode}
+                    onChange={(event) => {
+                      update("destinationMode", event.target.checked);
+                      setDestinationError(null);
+                    }}
+                  />
+                  Configurar permisos por servicio
+                </label>
+                {!form.destinationMode && (
+                  <p role="alert" className="text-sm text-destructive">
+                    Al guardar se eliminarán los permisos por servicio. Solo
+                    quedarán los permisos generales del servicio principal.
+                  </p>
+                )}
+              </div>
+            )}
+          </details>
+        </fieldset>
+        {error && (
           <div
             role="alert"
             className="mx-5 mb-5 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
           >
-            <AlertCircle className="mt-0.5 size-4 shrink-0" />
+            <AlertCircle className="size-4 shrink-0" />
             <p>{error}</p>
           </div>
-        ) : null}
-
-        <CardFooter className="flex flex-col gap-4 border-t border-border px-5 py-4 sm:flex-row sm:justify-between">
-          <p className="text-xs text-muted-foreground">
-            {mode === "edit"
-              ? "Los cambios se aplican al guardar."
-              : "El secreto se mostrará una sola vez al crear el cliente."}
-          </p>
-          <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row">
-            <Button
-              className="h-10 w-full px-4 sm:w-auto"
-              disabled={pending}
-              variant="outline"
-              render={<Link href={cancelHref} />}
-            >
-              Cancelar
-            </Button>
-            <Button
-              className="h-10 w-full px-4 sm:w-auto"
-              disabled={pending}
-              loading={pending}
-              type="submit"
-            >
-              <Save className="size-4" />
-              {mode === "edit" ? "Guardar cambios" : "Crear cliente"}
-            </Button>
-          </div>
+        )}
+        <CardFooter className="flex flex-col gap-3 border-t border-border p-5 sm:flex-row sm:justify-end">
+          <Button
+            className="h-10"
+            disabled={pending}
+            variant="outline"
+            render={<Link href={cancelHref} />}
+          >
+            Cancelar
+          </Button>
+          <Button
+            className="h-10"
+            disabled={pending}
+            loading={pending}
+            type="submit"
+          >
+            <Save className="size-4" />
+            {mode === "edit" ? "Guardar cambios" : "Crear cliente"}
+          </Button>
         </CardFooter>
       </form>
     </Card>

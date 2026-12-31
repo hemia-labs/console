@@ -63,6 +63,26 @@ describe('UsersService', () => {
     });
   });
 
+  it('finds one user with related details', async () => {
+    await service.findDetails('user-id', auth);
+
+    expect(hemiaIdAdminClient.requestService).toHaveBeenCalledWith({
+      method: 'GET',
+      path: '/users/user-id/details',
+      auth,
+    });
+  });
+
+  it('finds one session detail', async () => {
+    await service.findSession('user-id', 'session-id', auth);
+
+    expect(hemiaIdAdminClient.requestService).toHaveBeenCalledWith({
+      method: 'GET',
+      path: '/users/user-id/sessions/session-id',
+      auth,
+    });
+  });
+
   it('creates a user with body', async () => {
     const dto = {
       email: 'ana@example.com',
@@ -84,7 +104,7 @@ describe('UsersService', () => {
   it('updates a user with body', async () => {
     const dto = {
       name: 'Ana Updated',
-      status: UserStatus.Suspended,
+      status: UserStatus.Inactive,
     };
 
     await service.update('user-id', dto, auth);

@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { ErrorState } from "@/components/error-state";
+import { LoadingState } from "@/components/loading-state";
 import { ConsoleApiError } from "@/lib/console-api";
 import { SESSION_FAILURE_EVENT } from "@/lib/console-auth";
 import { getConsoleSession, type ConsoleSession } from "./console-session";
@@ -59,8 +60,8 @@ export function ConsoleSessionProvider({ children }: { children: ReactNode }) {
   }
   if (state.kind === "loading" || state.status === 401) {
     return (
-      <main className="grid min-h-screen place-items-center p-6" role="status">
-        Validando sesión…
+      <main className="grid min-h-dvh place-items-center">
+        <LoadingState label="Validando sesión…" />
       </main>
     );
   }

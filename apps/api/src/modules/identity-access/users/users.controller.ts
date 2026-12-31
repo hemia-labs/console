@@ -17,6 +17,7 @@ import { ListUsersQueryDto } from './dtos/list-users-query.dto';
 import { UpdateUserStatusDto } from './dtos/update-user-status.dto';
 import { UpdateUserDto } from './dtos/update-user.dto';
 import { UserParamDto } from './dtos/user-param.dto';
+import { UserSessionParamDto } from './dtos/user-session-param.dto';
 import { UsersService } from './users.service';
 
 @UseGuards(SsoCurrentUserAuthGuard)
@@ -38,6 +39,26 @@ export class UsersController {
     @CurrentUser() currentUser: CurrentUserPayload,
   ): Promise<unknown> {
     return this.usersService.create(dto, currentUser);
+  }
+
+  @Get(':id/sessions/:sessionId')
+  async findSession(
+    @Param() params: UserSessionParamDto,
+    @CurrentUser() currentUser: CurrentUserPayload,
+  ): Promise<unknown> {
+    return this.usersService.findSession(
+      params.id,
+      params.sessionId,
+      currentUser,
+    );
+  }
+
+  @Get(':id/details')
+  async findDetails(
+    @Param() params: UserParamDto,
+    @CurrentUser() currentUser: CurrentUserPayload,
+  ): Promise<unknown> {
+    return this.usersService.findDetails(params.id, currentUser);
   }
 
   @Get(':id')

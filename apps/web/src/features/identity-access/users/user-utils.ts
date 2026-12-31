@@ -1,4 +1,8 @@
-import type { IdentityUser, UserStatus } from "@/features/identity-access/types";
+import type {
+  IdentitySession,
+  IdentityUser,
+  UserStatus,
+} from "@/features/identity-access/types";
 
 export function userId(user: IdentityUser) {
   return user.id;
@@ -29,9 +33,7 @@ export function userStatus(user: IdentityUser): UserStatus | string {
   return user.lockedAt ? "locked" : "active";
 }
 
-export function userDate(user: IdentityUser, key: "created" | "updated") {
-  const value = key === "created" ? user.createdAt : user.updatedAt;
-
+export function formatUserDate(value?: null | string) {
   if (!value) {
     return "No disponible";
   }
@@ -45,4 +47,64 @@ export function userDate(user: IdentityUser, key: "created" | "updated") {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(date);
+}
+
+export function userDate(user: IdentityUser, key: "created" | "updated") {
+  return formatUserDate(key === "created" ? user.createdAt : user.updatedAt);
+}
+
+export type SessionState = "active" | "expired" | "inactive" | "revoked";
+
+const sessionStateLabels: Record<SessionState, string> = {
+  active: "Activa",
+  expired: "Expirada",
+  inactive: "Inactiva",
+  revoked: "Revocada",
+};
+
+export function sessionState(session: IdentitySession): SessionState {
+  if (session.revokedAt) {
+    return "revoked";
+  }
+
+  if (!session.isActive) {
+    return "inactive";
+  }
+
+  const expiresAt = new Date(session.expiresAt).getTime();
+  if (!Number.isNaN(expiresAt) && expiresAt <= Date.now()) {
+    return "expired";
+  }
+
+  return "active";
+}
+
+export function sessionStateLabel(session: IdentitySession) {
+  return sessionStateLabels[sessionState(session)];
+}
+
+const eventLabels: Record<string, string> = {
+  "auth.login_failed": "Inicio de sesión fallido",
+  "auth.login_succeeded": "Inicio de sesión exitoso",
+  "auth.session_revoked": "Sesión revocada",
+  "auth.token_issued": "Token emitido",
+  "user.created": "Usuario creado",
+  "user.deleted": "Usuario eliminado",
+  "user.suspended": "Usuario suspendido",
+  "user.updated": "Usuario actualizado",
+};
+
+export function eventTypeLabel(type: string) {
+  return eventLabels[type] ?? type;
+}
+
+export function externalProviderLabel(provider: string) {
+  return provider === "google"
+    ? "Google"
+    : provider.charAt(0).toUpperCase() + provider.slice(1);
+}
+
+export function eventActor(payload: Record<string, unknown> | null) {
+  const actor = payload?.actor_client_id;
+  return typeof actor === "string" ? actor : null;
 }

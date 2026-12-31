@@ -1,3 +1,5 @@
+import { BadRequestException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   ForbiddenException,
   ServiceUnavailableException,
@@ -26,6 +28,18 @@ describe('OAuthClientsService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         OAuthClientsService,
+        {
+          provide: ConfigService,
+          useValue: {
+            getOrThrow: (key: string) =>
+              ({
+                'sso.issuer': 'https://id.example',
+                'sso.authorizationUrl': 'https://id.example/oauth/authorize',
+                'sso.tokenUrl': 'https://id.example/oauth/token',
+                'sso.jwksUrl': 'https://id.example/.well-known/jwks.json',
+              })[key],
+          },
+        },
         {
           provide: HemiaIdAdminClient,
           useValue: hemiaIdAdminClient,
@@ -96,6 +110,10 @@ describe('OAuthClientsService', () => {
   });
 
   it('rotates an OAuth client secret without body', async () => {
+    hemiaIdAdminClient.requestService.mockResolvedValueOnce({
+      type: 'confidential',
+      status: 'active',
+    });
     await service.rotateSecret('client-id', auth);
 
     expect(hemiaIdAdminClient.requestService).toHaveBeenCalledWith({
@@ -155,5 +173,35 @@ describe('OAuthClientsService', () => {
     hemiaIdAdminClient.requestService.mockRejectedValue(exception);
 
     await expect(service.findAll(auth)).rejects.toBe(exception);
+  });
+  it('rejects type updates before contacting Identity', () => {
+    expect(() =>
+      service.update('client-id', { type: OAuthClientType.Confidential }, auth),
+    ).toThrow(BadRequestException);
+    expect(hemiaIdAdminClient.requestService).not.toHaveBeenCalled();
+  });
+  it.each([
+    { type: 'public', status: 'active' },
+    { type: 'confidential', status: 'deleted' },
+  ])('does not rotate secrets for %p', async (client) => {
+    hemiaIdAdminClient.requestService.mockResolvedValueOnce(client);
+    await expect(
+      service.rotateSecret('client-id', auth),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(hemiaIdAdminClient.requestService).toHaveBeenCalledTimes(1);
+    expect(hemiaIdAdminClient.requestService).toHaveBeenCalledWith({
+      method: 'GET',
+      path: '/oauth-clients/client-id',
+      auth,
+    });
+  });
+  it('returns only the configured public connection URLs', () => {
+    expect(service.connectionSettings()).toEqual({
+      issuer: 'https://id.example',
+      authorizationUrl: 'https://id.example/oauth/authorize',
+      tokenUrl: 'https://id.example/oauth/token',
+      jwksUrl: 'https://id.example/.well-known/jwks.json',
+    });
+    expect(hemiaIdAdminClient.requestService).not.toHaveBeenCalled();
   });
 });

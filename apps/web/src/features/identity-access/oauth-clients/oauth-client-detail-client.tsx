@@ -1,13 +1,22 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { Check, CheckCircle2, Copy, KeyRound, MoreHorizontal, Pencil, PowerOff, Trash2 } from "lucide-react";
+import { Check, Copy, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useBreadcrumbTitle } from "@/components/breadcrumb-context";
 import { localizedHref } from "@/lib/nav";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/zuno/dropdown-menu";
-import { PageHeader, PageHeaderActions, PageHeaderContent, PageHeaderDescription, PageHeaderHeading } from "@/components/zuno/page-header";
+import { OAuthClientActions } from "./oauth-client-actions";
+import { OAuthClientConnection } from "./oauth-client-connection";
+import { OAuthClientPermissions } from "./oauth-client-permissions";
+import type { OAuthApi, OAuthScope } from "@/features/oauth-scopes/types";
+import {
+  PageHeader,
+  PageHeaderActions,
+  PageHeaderContent,
+  PageHeaderDescription,
+  PageHeaderHeading,
+} from "@/components/zuno/page-header";
 
 import { ErrorState } from "@/components/error-state";
 import {
@@ -29,7 +38,6 @@ import {
   rotateOAuthClientSecret,
   updateOAuthClient,
 } from "./api";
-import { OAuthServiceDestinations } from "./oauth-service-destinations";
 import { OneTimeSecretPanel } from "./one-time-secret-panel";
 import { OAuthClientStatusBadge } from "./oauth-client-status-badge";
 import { oauthClientDate, oauthClientStatus } from "./oauth-client-utils";
@@ -51,24 +59,30 @@ const listSections: Array<{
     field: "redirectUris",
     label: "URLs de redirección",
   },
-  { field: "scopes", label: "Scopes" },
+  { field: "scopes", label: "Permisos generales (scopes)" },
   {
     field: "grantTypes",
-    label: "Grant types",
+    label: "Flujos OAuth",
   },
-  { field: "responseTypes", label: "Response types" },
+  { field: "responseTypes", label: "Tipos de respuesta" },
 ];
 
-function CopyClientIdButton({ value, onError }: {
+function CopyClientIdButton({
+  value,
+  onError,
+}: {
   value: string;
   onError: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => () => {
-    if (timer.current !== null) clearTimeout(timer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
+  );
 
   async function copy() {
     try {
@@ -82,8 +96,18 @@ function CopyClientIdButton({ value, onError }: {
   }
 
   return (
-    <Button aria-label={copied ? "ID del cliente copiado" : "Copiar ID del cliente"} className="size-10 shrink-0" onClick={copy} size="icon" variant="ghost">
-      {copied ? <Check className="size-4 text-zuno-success" /> : <Copy className="size-4" />}
+    <Button
+      aria-label={copied ? "ID del cliente copiado" : "Copiar ID del cliente"}
+      className="size-10 shrink-0"
+      onClick={copy}
+      size="icon"
+      variant="ghost"
+    >
+      {copied ? (
+        <Check className="size-4 text-zuno-success" />
+      ) : (
+        <Copy className="size-4" />
+      )}
     </Button>
   );
 }
@@ -91,9 +115,7 @@ function CopyClientIdButton({ value, onError }: {
 function DetailItem({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs text-muted-foreground">
-        {label}
-      </dt>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="mt-1 break-words text-sm font-medium text-foreground">
         {value}
       </dd>
@@ -116,10 +138,18 @@ function RemovableList({
   const inputId = useId();
 
   return (
-    <section className="grid gap-4 p-5 lg:grid-cols-[13rem_minmax(0,1fr)]" aria-labelledby={`${inputId}-heading`}>
+    <section
+      className="grid gap-4 p-5 lg:grid-cols-[13rem_minmax(0,1fr)]"
+      aria-labelledby={`${inputId}-heading`}
+    >
       <div>
-        <h3 className="text-sm font-semibold" id={`${inputId}-heading`}>{label}</h3>
-        <p className="mt-1 text-xs text-muted-foreground">{items.length} {items.length === 1 ? "valor configurado" : "valores configurados"}</p>
+        <h3 className="text-sm font-semibold" id={`${inputId}-heading`}>
+          {label}
+        </h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {items.length}{" "}
+          {items.length === 1 ? "valor configurado" : "valores configurados"}
+        </p>
       </div>
       <div className="min-w-0 space-y-3">
         {items.length ? (
@@ -150,7 +180,8 @@ function RemovableList({
                     <AlertDialogHeader>
                       <AlertDialogTitle>Eliminar {label}</AlertDialogTitle>
                       <AlertDialogDescription>
-                        Se eliminará este valor de la configuración del cliente. Puedes volver a agregarlo después.
+                        Se eliminará este valor de la configuración del cliente.
+                        Puedes volver a agregarlo después.
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
@@ -184,9 +215,13 @@ export function OAuthClientDetailClient({
   client: initialClient,
   onRefresh,
   locale,
+  scopeCatalog = [],
+  apiCatalog = [],
 }: {
   client: IdentityOAuthClient;
   locale: string;
+  scopeCatalog?: OAuthScope[];
+  apiCatalog?: OAuthApi[];
   onRefresh: () => void;
 }) {
   const router = useRouter();
@@ -196,7 +231,6 @@ export function OAuthClientDetailClient({
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   const [secret, setSecret] = useState<OneTimeOAuthSecret | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [confirmation, setConfirmation] = useState<"secret" | "status" | null>(null);
   const { setTitle } = useBreadcrumbTitle();
   useEffect(() => {
     setTitle({ pathname, label: initialClient.clientId });
@@ -208,7 +242,7 @@ export function OAuthClientDetailClient({
   async function save(
     payload: UpdateOAuthClientPayload,
     nextClient: IdentityOAuthClient,
-    key: string
+    key: string,
   ) {
     setError(null);
     setMessage(null);
@@ -281,7 +315,7 @@ export function OAuthClientDetailClient({
     await save(
       { status: nextStatus },
       { ...client, status: nextStatus },
-      "status"
+      "status",
     );
   }
 
@@ -301,13 +335,27 @@ export function OAuthClientDetailClient({
 
   const copyFeedback = {
     value: client.clientId,
-    onError: () => setError("No se pudo copiar el ID. Puedes seleccionarlo y copiarlo manualmente."),
+    onError: () =>
+      setError(
+        "No se pudo copiar el ID. Puedes seleccionarlo y copiarlo manualmente.",
+      ),
   };
 
   const details = [
-    { label: client.serviceDestinations?.length ? "Modelo de permisos" : "Audience", value: client.serviceDestinations?.length ? "Permisos por destino" : client.audience },
-    { label: "Tipo", value: client.type === "confidential" ? "Confidencial" : "Público" },
-    { label: "Requiere consentimiento", value: client.requiresConsent ? "Sí" : "No" },
+    {
+      label: "Servicio principal",
+      value:
+        apiCatalog.find((api) => api.audience === client.audience)?.name ||
+        client.audience,
+    },
+    {
+      label: "Tipo",
+      value: client.type === "confidential" ? "Confidencial" : "Público",
+    },
+    {
+      label: "Requiere consentimiento",
+      value: client.requiresConsent ? "Sí" : "No",
+    },
   ];
 
   return (
@@ -315,121 +363,134 @@ export function OAuthClientDetailClient({
       <PageHeader className="items-start sm:items-center">
         <PageHeaderContent>
           <div className="flex flex-wrap items-center gap-3">
-            <PageHeaderHeading className="break-all text-2xl font-bold text-heading">{client.name || client.clientId}</PageHeaderHeading>
+            <PageHeaderHeading className="break-all text-2xl font-bold text-heading">
+              {client.name || client.clientId}
+            </PageHeaderHeading>
             <CopyClientIdButton {...copyFeedback} />
             <OAuthClientStatusBadge status={status} />
           </div>
-          <PageHeaderDescription>{client.description || "Agrega una descripción para explicar qué sistema utiliza este cliente OAuth y para qué."}</PageHeaderDescription>
+          <PageHeaderDescription>
+            {client.description ||
+              "Agrega una descripción para explicar qué sistema utiliza este cliente OAuth y para qué."}
+          </PageHeaderDescription>
         </PageHeaderContent>
         <PageHeaderActions>
-          <Button className="h-10 px-4" render={<Link href={localizedHref(locale, `/identity/oauth-clients/${client.id}/edit`)} />}>
-            <Pencil className="size-4" />Editar configuración
+          <Button
+            className="h-10 px-4"
+            render={
+              <Link
+                href={localizedHref(
+                  locale,
+                  `/identity/oauth-clients/${client.id}/edit`,
+                )}
+              />
+            }
+          >
+            <Pencil className="size-4" />
+            Editar configuración
           </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger aria-label="Más acciones del cliente" disabled={disabled} render={<Button className="size-10" size="icon" variant="outline" />}>
-              <MoreHorizontal className="size-4" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              {client.type === "confidential" ? (
-                <DropdownMenuItem className="min-h-10" onClick={() => setConfirmation("secret")}>
-                  <KeyRound className="size-4" />Rotar secreto
-                </DropdownMenuItem>
-              ) : null}
-              {status !== "deleted" ? (
-                <DropdownMenuItem className="min-h-10" onClick={() => setConfirmation("status")}>
-                  {status === "active" ? <PowerOff className="size-4" /> : <CheckCircle2 className="size-4" />}
-                  {status === "active" ? "Suspender cliente" : "Activar cliente"}
-                </DropdownMenuItem>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <OAuthClientActions
+            client={client}
+            disabled={disabled}
+            onRotate={rotateSecret}
+            onStatus={toggleStatus}
+            onDelete={deleteClient}
+          />
         </PageHeaderActions>
       </PageHeader>
 
-      {message ? <p role="status" className="text-sm text-zuno-success">{message}</p> : null}
-      {error ? <ErrorState error={new Error(error)} title="No se pudo completar la acción" /> : null}
-      {secret ? <OneTimeSecretPanel onDismiss={() => setSecret(null)} secret={secret} /> : null}
+      {message ? (
+        <p role="status" className="text-sm text-zuno-success">
+          {message}
+        </p>
+      ) : null}
+      {error ? (
+        <ErrorState
+          error={new Error(error)}
+          title="No se pudo completar la acción"
+        />
+      ) : null}
+      {secret ? (
+        <OneTimeSecretPanel onDismiss={() => setSecret(null)} secret={secret} />
+      ) : null}
 
-      <section className="overflow-hidden rounded-lg border border-border bg-card shadow-sm" aria-labelledby="client-overview">
+      <section
+        className="overflow-hidden rounded-lg border border-border bg-card shadow-sm"
+        aria-labelledby="client-overview"
+      >
         <div className="border-b border-border px-5 py-4">
-          <h2 className="text-base font-semibold" id="client-overview">Información general</h2>
+          <h2 className="text-base font-semibold" id="client-overview">
+            Información general
+          </h2>
         </div>
         <dl className="grid gap-5 p-5 sm:grid-cols-3">
-          {details.map((detail) => <DetailItem key={detail.label} label={detail.label} value={detail.value || "No disponible"} />)}
+          {details.map((detail) => (
+            <DetailItem
+              key={detail.label}
+              label={detail.label}
+              value={detail.value || "No disponible"}
+            />
+          ))}
         </dl>
         <div className="flex flex-col gap-4 border-t border-border px-5 py-4 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex min-w-0 items-center gap-2">
             <div className="min-w-0">
               <p className="text-xs text-muted-foreground">ID del cliente</p>
-              <p className="mt-1 break-all font-mono text-xs">{client.clientId}</p>
+              <p className="mt-1 break-all font-mono text-xs">
+                {client.clientId}
+              </p>
             </div>
             <CopyClientIdButton {...copyFeedback} />
           </div>
           <dl className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-muted-foreground">
-            <div><dt className="inline">Creado: </dt><dd className="inline">{oauthClientDate(client, "created")}</dd></div>
-            <div><dt className="inline">Actualizado: </dt><dd className="inline">{oauthClientDate(client, "updated")}</dd></div>
+            <div>
+              <dt className="inline">Creado: </dt>
+              <dd className="inline">{oauthClientDate(client, "created")}</dd>
+            </div>
+            <div>
+              <dt className="inline">Actualizado: </dt>
+              <dd className="inline">{oauthClientDate(client, "updated")}</dd>
+            </div>
           </dl>
         </div>
       </section>
 
-      <OAuthServiceDestinations destinations={client.serviceDestinations} />
+      <OAuthClientPermissions
+        client={client}
+        scopeCatalog={scopeCatalog}
+        apiCatalog={apiCatalog}
+      />
+      <OAuthClientConnection client={client} />
+      <details className="rounded-lg border border-border bg-card">
+        <summary className="min-h-10 cursor-pointer content-center p-5 font-semibold">
+          Configuración avanzada
+        </summary>
 
-      <section className="overflow-hidden rounded-lg border border-border bg-card shadow-sm" aria-labelledby="oauth-configuration">
-        <div className="border-b border-border px-5 py-4">
-          <h2 className="text-base font-semibold" id="oauth-configuration">Configuración OAuth</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Agrega valores desde Editar configuración.</p>
-        </div>
-        <div className="divide-y divide-border">
-          {listSections.filter((section) => !client.serviceDestinations?.length || section.field !== "scopes").map((section) => (
-            <RemovableList
-              disabled={disabled}
-              key={section.field}
-              label={section.label}
-              onRemove={(value) => removeItem(section.field, value)}
-              values={client[section.field]}
-            />
-          ))}
-        </div>
-      </section>
-
-      <div className="flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-sm font-semibold">Eliminar cliente</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Elimina esta aplicación y su configuración OAuth.</p>
-        </div>
-        <AlertDialog>
-          <AlertDialogTrigger disabled={disabled} render={<Button className="h-10" variant="destructive" />}>
-            <Trash2 className="size-4" />Eliminar cliente
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Eliminar {client.clientId}</AlertDialogTitle>
-              <AlertDialogDescription>Esta acción eliminará el cliente OAuth. No se puede deshacer.</AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel className="h-10" disabled={disabled}>Cancelar</AlertDialogCancel>
-              <AlertDialogAction className="h-10 bg-zuno-destructive-solid text-zuno-destructive-solid-foreground hover:bg-zuno-destructive-solid/90" disabled={disabled} onClick={deleteClient}>Eliminar cliente</AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </div>
-
-      <AlertDialog open={confirmation !== null} onOpenChange={(open) => { if (!open) setConfirmation(null); }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{confirmation === "secret" ? "Rotar secreto" : status === "active" ? "Suspender cliente" : "Activar cliente"}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirmation === "secret"
-                ? "El secreto anterior dejará de funcionar. Actualiza la aplicación con el nuevo secreto, que solo se mostrará una vez."
-                : status === "active" ? "La aplicación dejará de poder iniciar nuevos flujos OAuth hasta que la actives de nuevo." : "La aplicación podrá volver a iniciar flujos OAuth."}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="h-10">Cancelar</AlertDialogCancel>
-            <AlertDialogAction className="h-10" disabled={disabled} onClick={() => { if (confirmation === "secret") void rotateSecret(); else void toggleStatus(); }}>Confirmar</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        <section
+          className="overflow-hidden rounded-lg border border-border bg-card shadow-sm"
+          aria-labelledby="oauth-configuration"
+        >
+          <div className="border-b border-border px-5 py-4">
+            <h2 className="text-base font-semibold" id="oauth-configuration">
+              Configuración OAuth
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Agrega valores desde Editar configuración.
+            </p>
+          </div>
+          <div className="divide-y divide-border">
+            {listSections.map((section) => (
+              <RemovableList
+                disabled={disabled}
+                key={section.field}
+                label={section.label}
+                onRemove={(value) => removeItem(section.field, value)}
+                values={client[section.field]}
+              />
+            ))}
+          </div>
+        </section>
+      </details>
     </div>
   );
 }
