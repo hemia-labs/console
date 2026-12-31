@@ -344,7 +344,8 @@ describe('Console SSO authorization (real SDK and guards)', () => {
     app.useGlobalPipes(
       new ValidationPipe({ whitelist: true, transform: true }),
     );
-    await app.init();
+    // Keep all requests in this test on the same loopback listener.
+    await app.listen(0, '127.0.0.1');
     store = app.get(RedisSessionStore);
     await store.set<Session>(
       `sso:session:${sessionId}`,
